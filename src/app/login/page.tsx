@@ -10,6 +10,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { TranslationKey, useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,39 +22,44 @@ import {
 import { Input } from "@/components/ui/input";
 import { BuildCoreLogo } from "@/components/ui/buildcore-logo";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
+import { LanguageToggle } from "@/components/layout/language-toggle";
 
-function mapFirebaseAuthError(err: unknown): string {
+function mapFirebaseAuthError(
+  err: unknown,
+  t: (k: TranslationKey) => string
+): string {
   const message = err instanceof Error ? err.message : String(err);
   if (
     message.includes("auth/invalid-credential") ||
     message.includes("auth/wrong-password") ||
     message.includes("auth/user-not-found")
   ) {
-    return "E-mail ou senha incorretos. Verifique suas credenciais e tente novamente.";
+    return t("login.errInvalidCred");
   }
   if (message.includes("auth/email-already-in-use")) {
-    return "Este e-mail já possui uma conta cadastrada. Faça login ou recupere sua senha.";
+    return t("login.errEmailInUse");
   }
   if (message.includes("auth/weak-password")) {
-    return "A senha precisa ter pelo menos 6 caracteres.";
+    return t("login.errWeakPassword");
   }
   if (message.includes("auth/invalid-email")) {
-    return "Formato de e-mail inválido.";
+    return t("login.errInvalidEmail");
   }
   if (message.includes("auth/popup-closed-by-user")) {
-    return "Login com Google cancelado antes da conclusão.";
+    return t("login.errPopupClosed");
   }
   if (message.includes("auth/unauthorized-domain")) {
-    return "Domínio não autorizado no Firebase Authentication. Adicione este domínio em Authorized Domains no Console.";
+    return t("login.errUnauthorizedDomain");
   }
   if (message.includes("auth/too-many-requests")) {
-    return "Muitas tentativas consecutivas. Aguarde alguns instantes antes de tentar novamente.";
+    return t("login.errTooManyRequests");
   }
-  return message || "Não foi possível concluir a autenticação.";
+  return message || t("login.errGeneric");
 }
 
 export default function LoginPage() {
   const router = useRouter();
+  const { t } = useI18n();
   const {
     firebaseReady,
     signInEmail,
@@ -84,12 +90,10 @@ export default function LoginPage() {
         router.replace("/");
       } else {
         await sendPasswordReset(email.trim());
-        setNotice(
-          "Enviamos um link de redefinição de senha para o seu e-mail. Verifique sua caixa de entrada e spam."
-        );
+        setNotice(t("login.resetSent"));
       }
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, t));
     } finally {
       setLoading(false);
     }
@@ -103,7 +107,7 @@ export default function LoginPage() {
       await signInGoogle();
       router.replace("/");
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      setError(mapFirebaseAuthError(err, t));
     } finally {
       setLoading(false);
     }
@@ -111,14 +115,16 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col justify-between bg-[#F8FAFC] px-4 py-6 dark:bg-[#090D16]">
-      {/* Subtle blueprint radial accent in dark mode */}
       <div className="pointer-events-none fixed inset-0 hidden bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.12),_transparent_55%)] dark:block" />
 
-      {/* Top minimal bar with BuildCore brand + theme switcher */}
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between">
+      {/* Top minimal bar with BuildCore brand + language & theme switchers */}
+      <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
         <BuildCoreLogo size="md" />
-        <div className="w-56">
-          <ThemeSwitcher />
+        <div className="flex items-center gap-2">
+          <LanguageToggle />
+          <div className="hidden w-52 sm:block">
+            <ThemeSwitcher />
+          </div>
         </div>
       </div>
 
@@ -134,29 +140,28 @@ export default function LoginPage() {
           <CardHeader className="space-y-1.5 border-b border-slate-100 pb-4 dark:border-[#1F2937]">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              BuildCore • Acesso Corporativo
+              {t("login.badge")}
             </div>
             <CardTitle className="text-lg">
               {mode === "login"
-                ? "Entrar no BuildCore"
+                ? t("login.titleLogin")
                 : mode === "register"
-                  ? "Criar conta no BuildCore"
-                  : "Recuperar senha"}
+                  ? t("login.titleRegister")
+                  : t("login.titleReset")}
             </CardTitle>
             <CardDescription>
               {mode === "login"
-                ? "Acesse seu portfólio de obras, conferências MBT e comparativos de cotações."
+                ? t("login.descLogin")
                 : mode === "register"
-                  ? "Cadastre seu acesso com isolamento seguro por usuário no Cloud Firestore."
-                  : "Informe seu e-mail corporativo para receber o link de redefinição."}
+                  ? t("login.descRegister")
+                  : t("login.descReset")}
             </CardDescription>
           </CardHeader>
 
           <CardContent className="space-y-4 pt-5">
             {!firebaseReady && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400">
-                Configuração Firebase ausente. Verifique as variáveis{" "}
-                <code className="font-mono">NEXT_PUBLIC_FIREBASE_*</code>.
+                {t("login.firebaseMissing")}
               </div>
             )}
 
@@ -177,13 +182,13 @@ export default function LoginPage() {
               {mode === "register" && (
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
-                    Nome completo
+                    {t("login.fullName")}
                   </label>
                   <div className="relative">
                     <UserIcon className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
                     <Input
                       required
-                      placeholder="Ex: Gabriel Faleiro"
+                      placeholder={t("settings.displayNamePlaceholder")}
                       className="pl-8"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -194,7 +199,7 @@ export default function LoginPage() {
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
-                  E-mail
+                  {t("login.email")}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
@@ -202,7 +207,7 @@ export default function LoginPage() {
                     required
                     type="email"
                     autoComplete="email"
-                    placeholder="nome@empresa.com"
+                    placeholder="name@company.com"
                     className="pl-8"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -214,7 +219,7 @@ export default function LoginPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
-                      Senha
+                      {t("login.password")}
                     </label>
                     {mode === "login" && (
                       <button
@@ -226,7 +231,7 @@ export default function LoginPage() {
                         }}
                         className="text-[11px] font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                       >
-                        Esqueci minha senha
+                        {t("login.forgotPassword")}
                       </button>
                     )}
                   </div>
@@ -255,12 +260,12 @@ export default function LoginPage() {
                 disabled={loading || !firebaseReady}
               >
                 {loading
-                  ? "Processando..."
+                  ? t("login.processing")
                   : mode === "login"
-                    ? "Entrar no BuildCore"
+                    ? t("login.submitLogin")
                     : mode === "register"
-                      ? "Criar conta e acessar"
-                      : "Enviar link de redefinição"}
+                      ? t("login.submitRegister")
+                      : t("login.submitReset")}
               </Button>
             </form>
 
@@ -269,7 +274,7 @@ export default function LoginPage() {
                 <div className="relative my-2 flex items-center">
                   <div className="flex-grow border-t border-slate-200 dark:border-[#1F2937]" />
                   <span className="mx-3 text-[11px] uppercase text-slate-400 dark:text-[#94A3B8]">
-                    ou
+                    {t("common.or")}
                   </span>
                   <div className="flex-grow border-t border-slate-200 dark:border-[#1F2937]" />
                 </div>
@@ -299,7 +304,7 @@ export default function LoginPage() {
                       d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.94 1.19 15.23 0 12 0A12 12 0 0 0 1.29 6.6l4 3.1c.94-2.84 3.59-4.95 6.71-4.95Z"
                     />
                   </svg>
-                  Continuar com Google
+                  {t("login.continueGoogle")}
                 </Button>
               </>
             )}
@@ -307,7 +312,7 @@ export default function LoginPage() {
             <div className="border-t border-slate-100 pt-3 text-center text-xs dark:border-[#1F2937]">
               {mode === "login" ? (
                 <span className="text-slate-500 dark:text-[#94A3B8]">
-                  Ainda não tem conta?{" "}
+                  {t("login.noAccount")}{" "}
                   <button
                     type="button"
                     onClick={() => {
@@ -317,7 +322,7 @@ export default function LoginPage() {
                     }}
                     className="font-semibold text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                   >
-                    Criar conta
+                    {t("login.createAccount")}
                   </button>
                 </span>
               ) : (
@@ -330,7 +335,7 @@ export default function LoginPage() {
                   }}
                   className="font-semibold text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                 >
-                  ← Voltar para o login
+                  {t("login.backToLogin")}
                 </button>
               )}
             </div>
@@ -340,7 +345,7 @@ export default function LoginPage() {
 
       {/* Footer note */}
       <p className="relative z-10 text-center text-[11px] text-slate-400 dark:text-[#94A3B8]/80">
-        BuildCore • Protegido por Firebase Authentication &amp; Cloud Firestore
+        {t("login.footer")}
       </p>
     </div>
   );

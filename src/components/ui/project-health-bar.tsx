@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ProjectAnalytics } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface HealthSegment {
@@ -22,7 +23,8 @@ interface ProjectHealthBarProps {
 }
 
 export function buildHealthSegments(
-  analytics: ProjectAnalytics
+  analytics: ProjectAnalytics,
+  pendingLabel: string
 ): HealthSegment[] {
   const total = analytics.totalItems;
   const pct = (n: number) => (total > 0 ? (n / total) * 100 : 0);
@@ -67,7 +69,7 @@ export function buildHealthSegments(
     },
     {
       key: "pending",
-      label: "Pendentes",
+      label: pendingLabel,
       count: pendingCount,
       percent: pct(pendingCount),
       barClass: "bg-slate-300 dark:bg-slate-600",
@@ -83,8 +85,9 @@ export function ProjectHealthBar({
   showLegend = false,
   className,
 }: ProjectHealthBarProps) {
+  const { t } = useI18n();
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const segments = buildHealthSegments(analytics);
+  const segments = buildHealthSegments(analytics, t("health.pending"));
   const activeSegments = segments.filter((s) => s.count > 0);
   const hovered = activeSegments.find((s) => s.key === hoveredKey) ?? null;
 
@@ -107,7 +110,7 @@ export function ProjectHealthBar({
               onMouseEnter={() => setHoveredKey(seg.key)}
               onFocus={() => setHoveredKey(seg.key)}
               tabIndex={0}
-              aria-label={`${seg.label}: ${seg.count} itens (${seg.percent.toFixed(1)}%)`}
+              aria-label={`${seg.label}: ${seg.count} (${seg.percent.toFixed(1)}%)`}
               className={cn(
                 "h-full transition-opacity duration-150 first:rounded-l-full last:rounded-r-full cursor-pointer",
                 seg.barClass,
@@ -130,7 +133,8 @@ export function ProjectHealthBar({
             <span>{hovered.label}</span>
             <span className="text-slate-400">•</span>
             <span className="tabular-nums">
-              {hovered.count} {hovered.count === 1 ? "item" : "itens"} (
+              {hovered.count}{" "}
+              {hovered.count === 1 ? t("common.item") : t("common.items")} (
               {hovered.percent.toFixed(1)}%)
             </span>
           </div>

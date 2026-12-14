@@ -1,6 +1,9 @@
+"use client";
+
 import React from "react";
 import { Badge } from "./badge";
 import { CheckStatus, ProjectStatus, VendorQuoteStatus } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 
 export function CheckStatusBadge({ status }: { status: CheckStatus }) {
   switch (status) {
@@ -33,14 +36,15 @@ export function VendorStatusBadge({ status }: { status: VendorQuoteStatus }) {
 }
 
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
+  const { t } = useI18n();
   switch (status) {
     case "active":
-      return <Badge variant="info">Em Andamento</Badge>;
+      return <Badge variant="info">{t("status.active")}</Badge>;
     case "review":
-      return <Badge variant="warning">Em Revisão</Badge>;
+      return <Badge variant="warning">{t("status.review")}</Badge>;
     case "awarded":
-      return <Badge variant="success">Fechado</Badge>;
+      return <Badge variant="success">{t("status.awarded")}</Badge>;
     case "archived":
-      return <Badge variant="default">Arquivado</Badge>;
+      return <Badge variant="default">{t("status.archived")}</Badge>;
   }
 }

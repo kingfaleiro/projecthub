@@ -18,11 +18,14 @@ import {
 } from "./types";
 import { DEMO_USER_ID, SEED_PROJECTS } from "./seed-data";
 import {
+  AppLocale,
+  UserProfileData,
   batchUpsertMaterials,
   createProjectDoc,
   deleteMaterial as deleteMaterialDoc,
   deleteProjectDoc,
   deleteVendor as deleteVendorDoc,
+  getUserProfile,
   isFirebaseConfigured,
   listProjectsByOwner,
   loginWithEmail,
@@ -30,6 +33,7 @@ import {
   logoutFirebase,
   registerWithEmail,
   resetPasswordEmail,
+  saveUserProfile,
   subscribeToAuth,
   updateMaterialFields,
   updateProjectDoc,
@@ -37,6 +41,7 @@ import {
   upsertMaterial,
   upsertVendor,
 } from "./firebase";
+import { useI18n } from "./i18n";
 
 const STORAGE_KEY = "material-control-hub:projects:v1";
 
@@ -61,8 +66,12 @@ interface AppContextValue {
     uid: string;
     email: string;
     displayName: string;
+    jobTitle: string;
+    company: string;
+    providerId: string;
     isDemo: boolean;
   } | null;
+  updateUserProfile: (patch: Partial<UserProfileData>) => Promise<void>;
   getProject: (id: string) => Project | undefined;
   createProject: (input: CreateProjectInput) => Promise<Project>;
   seedDemoProjectsToFirestore: () => Promise<void>;
@@ -119,8 +128,11 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 const DEMO_USER = {
   uid: DEMO_USER_ID,
-  email: "controller@materialhub.demo",
+  email: "controller@buildcore.demo",
   displayName: "Modo Demo (Local)",
+  jobTitle: "Procurement Controller",
+  company: "BuildCore",
+  providerId: "password",
   isDemo: true,
 };
 
@@ -137,8 +149,10 @@ function loadDemoProjects(): Project[] {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const { locale, setLocale } = useI18n();
   const firebaseReady = isFirebaseConfigured();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [profileDoc, setProfileDoc] = useState<UserProfileData | null>(null);
   const [authResolved, setAuthResolved] = useState(!firebaseReady);
   const [projects, setProjects] = useState<Project[]>([]);
   const projectsRef = useRef<Project[]>(projects);
@@ -164,8 +178,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (user) {
         setIsLoading(true);
         try {
-          const remoteProjects = await listProjectsByOwner(user.uid);
+          const [remoteProjects, remoteProfile] = await Promise.all([
+            listProjectsByOwner(user.uid),
+            getUserProfile(user.uid).catch(() => null),
+          ]);
           setProjects(remoteProjects);
+          if (remoteProfile) {
+            setProfileDoc(remoteProfile);
+            setLocale(remoteProfile.locale);
+          } else {
+            setProfileDoc({
+              displayName: user.displayName ?? "",
+              jobTitle: "",
+              company: "",
+              locale,
+            });
+          }
         } catch (err) {
           console.error("Erro ao carregar projetos do Firestore:", err);
           setSyncError(
@@ -179,11 +207,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         setProjects([]);
+        setProfileDoc(null);
         setIsLoading(false);
       }
     });
 
     return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firebaseReady]);
 
   // Persist locally only when Firebase is not configured
@@ -202,12 +232,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return {
         uid: firebaseUser.uid,
         email: firebaseUser.email ?? "",
-        displayName: firebaseUser.displayName ?? firebaseUser.email ?? "Usuário",
+        displayName:
+          profileDoc?.displayName ||
+          firebaseUser.displayName ||
+          firebaseUser.email ||
+          "Usuário",
+        jobTitle: profileDoc?.jobTitle ?? "",
+        company: profileDoc?.company ?? "",
+        providerId: firebaseUser.providerData[0]?.providerId ?? "password",
         isDemo: false,
       };
     }
     return isDemoMode ? DEMO_USER : null;
-  }, [firebaseUser, isDemoMode]);
+  }, [firebaseUser, profileDoc, isDemoMode]);
+
+  const updateUserProfile = useCallback(
+    async (patch: Partial<UserProfileData>) => {
+      const nextLocale: AppLocale = patch.locale ?? locale;
+      const merged: UserProfileData = {
+        displayName:
+          patch.displayName !== undefined
+            ? patch.displayName
+            : profileDoc?.displayName ?? firebaseUser?.displayName ?? "",
+        jobTitle:
+          patch.jobTitle !== undefined
+            ? patch.jobTitle
+            : profileDoc?.jobTitle ?? "",
+        company:
+          patch.company !== undefined
+            ? patch.company
+            : profileDoc?.company ?? "",
+        locale: nextLocale,
+      };
+
+      setProfileDoc(merged);
+      if (patch.locale) {
+        setLocale(patch.locale);
+      }
+
+      if (!isDemoMode && firebaseUser) {
+        await saveUserProfile(firebaseUser.uid, merged);
+      }
+    },
+    [firebaseUser, isDemoMode, locale, profileDoc, setLocale]
+  );
 
   const getProject = useCallback(
     (id: string) => projects.find((p) => p.id === id),
@@ -634,6 +702,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isDemoMode,
     syncError,
     user: activeUser,
+    updateUserProfile,
     getProject,
     createProject,
     seedDemoProjectsToFirestore,

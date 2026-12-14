@@ -13,12 +13,9 @@ import {
 } from "lucide-react";
 import { Project, ProjectAnalytics } from "@/lib/types";
 import { evaluateMaterials } from "@/lib/calculations";
-import {
-  formatCurrency,
-  formatNumber,
-  formatPercent,
-} from "@/lib/format";
+import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 import { useAppStore } from "@/lib/store";
+import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +32,7 @@ export function VendorComparisonView({
   project,
   analytics,
 }: VendorComparisonViewProps) {
+  const { t } = useI18n();
   const {
     addVendor,
     updateVendor,
@@ -90,9 +88,8 @@ export function VendorComparisonView({
 
   return (
     <div className="space-y-4">
-      {/* Top Executive Comparison Strip (Complete Quotes Only + Split Order) */}
+      {/* Top Executive Comparison Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Winner */}
         <Card
           className={cn(
             analytics.lowestCompleteQuote
@@ -103,7 +100,7 @@ export function VendorComparisonView({
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Vencedor (Completas)
+                {t("vendors.winnerLabel")}
               </span>
               <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             </div>
@@ -118,8 +115,9 @@ export function VendorComparisonView({
                   </Badge>
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                  {analytics.completeVendors.length} cotação(ões) completa(s) •
-                  Frete ({formatCurrency(analytics.lowestCompleteQuote.freight)})
+                  {analytics.completeVendors.length}{" "}
+                  {t("vendors.completeQuotes")} • {t("vendors.freightIncluded")}{" "}
+                  ({formatCurrency(analytics.lowestCompleteQuote.freight)})
                 </p>
               </>
             ) : (
@@ -128,20 +126,18 @@ export function VendorComparisonView({
                   —
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                  Preencha todos os preços de ao menos 1 fornecedor para
-                  classificar como Complete.
+                  {t("vendors.winnerEmpty")}
                 </p>
               </>
             )}
           </CardContent>
         </Card>
 
-        {/* Spread Highest - Lowest */}
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Spread (Highest − Lowest)
+                {t("vendors.spreadLabel")}
               </span>
               <TrendingUp className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
             </div>
@@ -155,22 +151,22 @@ export function VendorComparisonView({
               analytics.lowestCompleteQuote &&
               analytics.completeVendors.length >= 2 ? (
                 <>
-                  Maior: {analytics.highestCompleteQuote.name} (
+                  {t("vendors.highestPrefix")}{" "}
+                  {analytics.highestCompleteQuote.name} (
                   {formatCurrency(analytics.highestCompleteQuote.totalQuote)})
                 </>
               ) : (
-                "Requer 2+ cotações Complete para calcular spread."
+                t("vendors.spreadEmpty")
               )}
             </p>
           </CardContent>
         </Card>
 
-        {/* Balance vs Budget */}
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Saldo vs. Orçamento
+                {t("vendors.balanceLabel")}
               </span>
               <span className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8] tabular-nums">
                 {formatCurrency(analytics.totalBudget)}
@@ -192,18 +188,17 @@ export function VendorComparisonView({
             </div>
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
               {analytics.balanceVsBudgetPercent !== null
-                ? `${formatPercent(analytics.balanceVsBudgetPercent)} ${isBalancePositive ? "abaixo do orçamento" : "acima do orçamento"}`
-                : "Calculado sobre a menor cotação completa"}
+                ? `${formatPercent(analytics.balanceVsBudgetPercent)} ${isBalancePositive ? t("portfolio.underBudget") : t("portfolio.overBudget")}`
+                : t("vendors.balanceEmpty")}
             </p>
           </CardContent>
         </Card>
 
-        {/* Split Order (Theoretical Best Price Per Item) */}
         <Card className="border-cyan-200/90 bg-cyan-50/30 dark:border-cyan-500/30 dark:bg-cyan-500/10">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
-                Split Order (Melhor / Item)
+                {t("vendors.splitLabel")}
               </span>
               <Split className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
             </div>
@@ -215,14 +210,14 @@ export function VendorComparisonView({
             <p className="mt-1.5 text-[11px] text-slate-600 dark:text-[#22D3EE]/90 tabular-nums">
               {analytics.splitOrderSavingsVsLowestVendor !== null ? (
                 <>
-                  Economia teórica de{" "}
+                  {t("vendors.splitSavingsPrefix")}{" "}
                   <strong>
                     {formatCurrency(analytics.splitOrderSavingsVsLowestVendor)}
                   </strong>{" "}
-                  nos materiais (sem frete)
+                  {t("vendors.splitSavingsSuffix")}
                 </>
               ) : (
-                `${analytics.splitOrderPricedCount} de ${analytics.splitOrderSelectedCount} itens com preço unitário`
+                `${analytics.splitOrderPricedCount} ${t("common.of")} ${analytics.splitOrderSelectedCount} ${t("vendors.splitPricedSuffix")}`
               )}
             </p>
           </CardContent>
@@ -239,7 +234,7 @@ export function VendorComparisonView({
             disabled={eligibleItems.length === 0}
           >
             <DownloadCloud className="h-3.5 w-3.5" />
-            Importar todos com Final Qty &gt; 0 ({eligibleItems.length})
+            {t("vendors.importAllEligible")} ({eligibleItems.length})
           </Button>
           <Button
             variant="outline"
@@ -247,7 +242,7 @@ export function VendorComparisonView({
             onClick={() => setPickerOpen(true)}
           >
             <ListChecks className="h-3.5 w-3.5" />
-            Selecionar Itens ({analytics.comparisonRows.length}/
+            {t("vendors.selectItems")} ({analytics.comparisonRows.length}/
             {eligibleItems.length})
           </Button>
         </div>
@@ -258,16 +253,15 @@ export function VendorComparisonView({
           onClick={() => addVendor(project.id)}
         >
           <Plus className="h-3.5 w-3.5" />
-          Adicionar Fornecedor
+          {t("vendors.addVendor")}
         </Button>
       </div>
 
-      {/* Vendor Matrix Table with Solid Sticky Headers & Sticky Quote Item Column */}
+      {/* Vendor Matrix Table */}
       <Card className="overflow-hidden">
         <div className="max-h-[calc(100vh-330px)] overflow-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-[#111827]">
-              {/* Row 1: Vendor Header Controls */}
               <tr className="border-b border-slate-200 dark:border-[#1F2937]">
                 <th
                   rowSpan={2}
@@ -318,7 +312,7 @@ export function VendorComparisonView({
                           <button
                             type="button"
                             onClick={() => removeVendor(project.id, vendor.id)}
-                            title="Remover fornecedor"
+                            title={t("vendors.removeVendor")}
                             className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -357,7 +351,6 @@ export function VendorComparisonView({
                 </th>
               </tr>
 
-              {/* Row 2: Sub-headers for each vendor */}
               <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]">
                 {project.vendors.map((vendor) => (
                   <React.Fragment key={`${vendor.id}-sub`}>
@@ -379,15 +372,7 @@ export function VendorComparisonView({
                     colSpan={5 + project.vendors.length * 2}
                     className="px-6 py-12 text-center text-sm text-slate-500 dark:text-[#94A3B8]"
                   >
-                    Nenhum item selecionado para cotação. Clique em{" "}
-                    <strong className="text-slate-800 dark:text-slate-200">
-                      Importar todos com Final Qty &gt; 0
-                    </strong>{" "}
-                    ou{" "}
-                    <strong className="text-slate-800 dark:text-slate-200">
-                      Selecionar Itens
-                    </strong>{" "}
-                    acima.
+                    {t("vendors.emptyMatrix")}
                   </td>
                 </tr>
               ) : (
@@ -396,7 +381,6 @@ export function VendorComparisonView({
                     key={row.item.id}
                     className="group bg-white transition-colors hover:bg-slate-50 dark:bg-[#111827] dark:hover:bg-[#1F2937]/60"
                   >
-                    {/* Solid Sticky Quote Item Column */}
                     <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-4 py-2 group-hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#111827] dark:group-hover:bg-[#182234]">
                       <div className="font-medium text-slate-900 dark:text-[#F8FAFC]">
                         {row.item.quoteItem}
@@ -481,9 +465,7 @@ export function VendorComparisonView({
               )}
             </tbody>
 
-            {/* Totals Footer with Solid Sticky Left Labels */}
             <tfoot className="border-t-2 border-slate-200 bg-slate-50 text-xs dark:border-[#1F2937] dark:bg-[#111827]">
-              {/* Items Subtotal */}
               <tr className="border-b border-slate-200 dark:border-[#1F2937]">
                 <td
                   colSpan={3}
@@ -511,13 +493,12 @@ export function VendorComparisonView({
                 </td>
               </tr>
 
-              {/* Freight */}
               <tr className="border-b border-slate-200 bg-white dark:border-[#1F2937] dark:bg-[#090D16]">
                 <td
                   colSpan={3}
                   className="sticky left-0 z-10 border-r border-slate-200 bg-white px-4 py-2 text-right font-medium text-slate-600 dark:border-[#1F2937] dark:bg-[#111827] dark:text-slate-300"
                 >
-                  Freight (Opcional)
+                  {t("vendors.freightOptional")}
                 </td>
                 {project.vendors.map((vendor) => (
                   <td
@@ -549,11 +530,10 @@ export function VendorComparisonView({
                   colSpan={2}
                   className="px-3 py-2 text-right text-[11px] text-slate-400 dark:text-slate-500"
                 >
-                  Incluso no TOTAL QUOTE
+                  {t("vendors.includedInTotal")}
                 </td>
               </tr>
 
-              {/* TOTAL QUOTE */}
               <tr className="bg-slate-100 dark:bg-[#111827]">
                 <td
                   colSpan={3}
@@ -589,7 +569,7 @@ export function VendorComparisonView({
                       {vSum && (
                         <div className="mt-0.5 text-[10px] font-medium text-slate-500 dark:text-[#94A3B8]">
                           {vSum.quotedItemsCount}/{vSum.totalEligibleItemsCount}{" "}
-                          itens • {vSum.status}
+                          {t("common.items")} • {vSum.status}
                         </div>
                       )}
                     </td>
@@ -600,8 +580,8 @@ export function VendorComparisonView({
                   className="px-3 py-3 text-right text-[11px] text-slate-500 dark:text-[#94A3B8]"
                 >
                   {analytics.lowestCompleteQuote
-                    ? `Vencedor: ${analytics.lowestCompleteQuote.name}`
-                    : "Aguardando cotação completa"}
+                    ? `${t("vendors.winnerPrefix")} ${analytics.lowestCompleteQuote.name}`
+                    : t("vendors.awaitingComplete")}
                 </td>
               </tr>
             </tfoot>
@@ -613,14 +593,15 @@ export function VendorComparisonView({
       <Dialog
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
-        title="Selecionar Itens Elegíveis para Cotação"
-        description="Apenas materiais com Final Qty > 0 no Material Check aparecem aqui. Unit e Qty são sincronizados automaticamente."
+        title={t("vendors.pickerTitle")}
+        description={t("vendors.pickerDesc")}
         maxWidthClassName="max-w-2xl"
       >
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {selectedSet.size} selecionados de {eligibleItems.length} elegíveis
+              {selectedSet.size} {t("vendors.pickerCount")}{" "}
+              {eligibleItems.length} {t("vendors.pickerEligible")}
             </span>
             <div className="flex gap-2">
               <Button
@@ -633,22 +614,21 @@ export function VendorComparisonView({
                   )
                 }
               >
-                Marcar Todos
+                {t("vendors.selectAll")}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setSelectedQuoteItems(project.id, [])}
               >
-                Limpar Seleção
+                {t("vendors.clearSelection")}
               </Button>
             </div>
           </div>
 
           {eligibleItems.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500 dark:border-[#1F2937] dark:text-[#94A3B8]">
-              Nenhum item possui <strong>Final Qty &gt; 0</strong> na aba
-              Material Check ainda.
+              {t("vendors.pickerEmpty")}
             </div>
           ) : (
             <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 dark:divide-[#1F2937] dark:border-[#1F2937]">
@@ -700,7 +680,7 @@ export function VendorComparisonView({
 
           <div className="flex justify-end border-t border-slate-200 pt-3 dark:border-[#1F2937]">
             <Button variant="primary" onClick={() => setPickerOpen(false)}>
-              Concluir
+              {t("common.done")}
             </Button>
           </div>
         </div>

@@ -27,6 +27,7 @@ import {
   YAxis,
 } from "recharts";
 import { Project, ProjectAnalytics } from "@/lib/types";
+import { useI18n } from "@/lib/i18n";
 import { formatCurrency, formatDateShort } from "@/lib/format";
 import {
   Card,
@@ -54,6 +55,7 @@ export function ProjectDashboard({
   analytics,
   onNavigateTab,
 }: ProjectDashboardProps) {
+  const { t } = useI18n();
   const [chartType, setChartType] = useState<"bar" | "donut">("bar");
 
   const isBalancePositive =
@@ -71,12 +73,11 @@ export function ProjectDashboard({
     <div className="space-y-5">
       {/* Executive KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* KPI 1: Total Budget */}
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Orçamento Total
+                {t("dashboard.kpiTotalBudget")}
               </span>
               <Wallet className="h-4 w-4 text-slate-400 dark:text-slate-500" />
             </div>
@@ -90,12 +91,11 @@ export function ProjectDashboard({
           </CardContent>
         </Card>
 
-        {/* KPI 2: Items with both qty */}
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Items with both qty
+                {t("dashboard.kpiBothQty")}
               </span>
               <CheckSquare className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
             </div>
@@ -108,24 +108,24 @@ export function ProjectDashboard({
               </span>
             </div>
             <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {analytics.eligibleForQuoteCount} elegíveis p/ cotação •{" "}
+              {analytics.eligibleForQuoteCount}{" "}
+              {t("dashboard.eligibleForQuote")} •{" "}
               <button
                 type="button"
                 onClick={() => onNavigateTab("materials")}
-                className="font-medium text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
+                className="font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
               >
-                Abrir Material Check →
+                {t("dashboard.openMaterialCheck")}
               </button>
             </p>
           </CardContent>
         </Card>
 
-        {/* KPI 3: Lowest complete quote + Balance vs Budget */}
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Lowest Complete Quote
+                {t("dashboard.kpiLowestQuote")}
               </span>
               {analytics.balanceVsBudget !== null && !isBalancePositive ? (
                 <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
@@ -143,7 +143,7 @@ export function ProjectDashboard({
             analytics.balanceVsBudgetPercent !== null ? (
               <p className="mt-2 text-xs tabular-nums">
                 <span className="text-slate-500 dark:text-[#94A3B8]">
-                  Saldo vs. Orçamento:{" "}
+                  {t("dashboard.balanceVsBudget")}{" "}
                 </span>
                 <strong
                   className={cn(
@@ -156,30 +156,32 @@ export function ProjectDashboard({
                   {analytics.balanceVsBudget > 0 ? "+" : ""}
                   {formatCurrency(analytics.balanceVsBudget)} (
                   {Math.abs(analytics.balanceVsBudgetPercent).toFixed(1)}%{" "}
-                  {isBalancePositive ? "abaixo do budget" : "acima do budget"})
+                  {isBalancePositive
+                    ? t("portfolio.underBudget")
+                    : t("portfolio.overBudget")}
+                  )
                 </strong>
               </p>
             ) : (
               <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8]">
-                Sem cotação completa •{" "}
+                {t("dashboard.noCompleteQuote")} •{" "}
                 <button
                   type="button"
                   onClick={() => onNavigateTab("vendors")}
-                  className="font-medium text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
+                  className="font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                 >
-                  Adicionar cotações →
+                  {t("dashboard.addQuotesLink")}
                 </button>
               </p>
             )}
           </CardContent>
         </Card>
 
-        {/* KPI 4: Savings vs next offer */}
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Savings vs. Next Offer
+                {t("dashboard.kpiSavings")}
               </span>
               <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             </div>
@@ -195,7 +197,8 @@ export function ProjectDashboard({
                   <strong className="font-semibold text-slate-700 dark:text-slate-200">
                     {analytics.lowestCompleteQuote.name}
                   </strong>{" "}
-                  vs. 2ª oferta ({analytics.secondLowestCompleteQuote.name}:{" "}
+                  {t("dashboard.vsSecondOffer")} (
+                  {analytics.secondLowestCompleteQuote.name}:{" "}
                   {formatCurrency(
                     analytics.secondLowestCompleteQuote.totalQuote
                   )}
@@ -203,11 +206,12 @@ export function ProjectDashboard({
                 </>
               ) : (
                 <>
-                  Disponível com{" "}
+                  {t("dashboard.availableWith2Plus")}{" "}
                   <strong className="font-semibold text-slate-700 dark:text-slate-200">
-                    2+ cotações completas
+                    {t("dashboard.twoPlusComplete")}
                   </strong>{" "}
-                  ({analytics.completeVendors.length} atual)
+                  ({analytics.completeVendors.length}{" "}
+                  {t("dashboard.currentCount")})
                 </>
               )}
             </p>
@@ -221,25 +225,27 @@ export function ProjectDashboard({
           <div className="mb-2.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <span className="uppercase text-xs font-semibold tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                Saúde do Material Check
+                {t("dashboard.healthTitle")}
               </span>
               <span className="text-xs text-slate-400 dark:text-slate-500">
                 •
               </span>
               <span className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums">
                 {analytics.totalItems}{" "}
-                {analytics.totalItems === 1 ? "item" : "itens"}
+                {analytics.totalItems === 1
+                  ? t("common.item")
+                  : t("common.items")}
               </span>
             </div>
             <span className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-              Passe o mouse nos segmentos para ver detalhes
+              {t("dashboard.healthHint")}
             </span>
           </div>
 
           {analytics.totalItems === 0 ? (
             <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-3.5 dark:border-[#1F2937] dark:bg-[#090D16] sm:flex-row sm:items-center">
               <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
-                Nenhum item de material importado ainda neste projeto.
+                {t("dashboard.noItemsYet")}
               </p>
               <Button
                 variant="primary"
@@ -249,7 +255,7 @@ export function ProjectDashboard({
                 }
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                Importar planilha MBT
+                {t("dashboard.importMbtBtn")}
               </Button>
             </div>
           ) : (
@@ -258,16 +264,14 @@ export function ProjectDashboard({
         </CardContent>
       </Card>
 
-      {/* Middle Section: Material Status Distribution + Vendor Comparison Cards */}
+      {/* Middle Section */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Material Status Chart */}
         <Card className="lg:col-span-5">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <div>
-              <CardTitle>Distribuição de Status</CardTitle>
-              <CardDescription>
-                Composição detalhada do Material Check
-              </CardDescription>
+              <CardTitle>{t("dashboard.statusDistTitle")}</CardTitle>
+              <CardDescription>{t("dashboard.statusDistDesc")}</CardDescription>
             </div>
             <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-[#1F2937]">
               <button
@@ -281,7 +285,7 @@ export function ProjectDashboard({
                 )}
               >
                 <BarChart3 className="h-3 w-3" />
-                Barras
+                {t("dashboard.chartBars")}
               </button>
               <button
                 type="button"
@@ -294,22 +298,21 @@ export function ProjectDashboard({
                 )}
               >
                 <PieChartIcon className="h-3 w-3" />
-                Rosca
+                {t("dashboard.chartDonut")}
               </button>
             </div>
           </CardHeader>
           <CardContent className="pt-2">
             {analytics.totalItems === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center dark:border-[#1F2937] dark:bg-[#090D16]">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0F766E] dark:border-[#1F2937] dark:bg-[#111827] dark:text-teal-400">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#3B82F6] dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#22D3EE]">
                   <FileSpreadsheet className="h-5 w-5" />
                 </div>
                 <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                  Nenhum material importado
+                  {t("dashboard.emptyMaterialsTitle")}
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-[#94A3B8]">
-                  Importe a planilha MBT ou adicione itens manualmente para
-                  acompanhar divergências e unidades.
+                  {t("dashboard.emptyMaterialsDesc")}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                   <Button
@@ -320,7 +323,7 @@ export function ProjectDashboard({
                     }
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5" />
-                    Importar planilha MBT
+                    {t("dashboard.importMbtBtn")}
                   </Button>
                   <Button
                     variant="outline"
@@ -328,7 +331,7 @@ export function ProjectDashboard({
                     onClick={() => onNavigateTab("materials")}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Adicionar item
+                    {t("dashboard.addItemBtn")}
                   </Button>
                 </div>
               </div>
@@ -375,7 +378,7 @@ export function ProjectDashboard({
                         />
                         <Bar
                           dataKey="count"
-                          name="Itens"
+                          name={t("common.items")}
                           radius={[5, 5, 0, 0]}
                           maxBarSize={36}
                         >
@@ -417,7 +420,6 @@ export function ProjectDashboard({
                   </ResponsiveContainer>
                 </div>
 
-                {/* Status Legend Breakdown */}
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 dark:border-[#1F2937] sm:grid-cols-3">
                   {analytics.dashboardStatusDistribution.map((item) => (
                     <div
@@ -448,10 +450,8 @@ export function ProjectDashboard({
         <Card className="lg:col-span-7">
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>
-              <CardTitle>Fornecedores &amp; Cotações</CardTitle>
-              <CardDescription>
-                Progresso de preenchimento, status e valor total com frete
-              </CardDescription>
+              <CardTitle>{t("dashboard.vendorsTitle")}</CardTitle>
+              <CardDescription>{t("dashboard.vendorsDesc")}</CardDescription>
             </div>
             <Button
               variant="outline"
@@ -459,22 +459,22 @@ export function ProjectDashboard({
               onClick={() => onNavigateTab("vendors")}
             >
               <Scale className="h-3.5 w-3.5" />
-              Gerenciar Cotações
+              {t("dashboard.manageQuotesBtn")}
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">
             {analytics.vendorSummaries.length === 0 || !hasAnyVendorPrices ? (
               <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center dark:border-[#1F2937] dark:bg-[#090D16]">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0F766E] dark:border-[#1F2937] dark:bg-[#111827] dark:text-teal-400">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#3B82F6] dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#22D3EE]">
                   <Scale className="h-5 w-5" />
                 </div>
                 <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                  Nenhuma cotação preenchida ainda
+                  {t("dashboard.emptyVendorsTitle")}
                 </p>
                 <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-[#94A3B8]">
                   {analytics.eligibleForQuoteCount > 0
-                    ? `Você já tem ${analytics.eligibleForQuoteCount} itens elegíveis (Final Qty > 0). Adicione os preços unitários dos fornecedores para comparar.`
-                    : "Preencha as quantidades finais no Material Check e adicione os preços unitários dos fornecedores."}
+                    ? `${analytics.eligibleForQuoteCount} ${t("dashboard.emptyVendorsWithEligible")}`
+                    : t("dashboard.emptyVendorsNoEligible")}
                 </p>
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
                   <Button
@@ -483,7 +483,7 @@ export function ProjectDashboard({
                     onClick={() => onNavigateTab("vendors")}
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Adicionar cotações
+                    {t("dashboard.addQuotesBtn")}
                   </Button>
                   {analytics.totalItems === 0 && (
                     <Button
@@ -494,7 +494,7 @@ export function ProjectDashboard({
                       }
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" />
-                      Importar planilha MBT
+                      {t("dashboard.importMbtBtn")}
                     </Button>
                   )}
                 </div>
@@ -536,9 +536,11 @@ export function ProjectDashboard({
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                          Quote date: {formatDateShort(vendor.quoteDate)} •
-                          Materiais: {formatCurrency(vendor.itemsSubtotal)} •
-                          Frete: {formatCurrency(vendor.freight)}
+                          Quote date: {formatDateShort(vendor.quoteDate)} •{" "}
+                          {t("dashboard.materialsLabel")}{" "}
+                          {formatCurrency(vendor.itemsSubtotal)} •{" "}
+                          {t("dashboard.freightLabel")}{" "}
+                          {formatCurrency(vendor.freight)}
                         </p>
                       </div>
 
@@ -557,18 +559,19 @@ export function ProjectDashboard({
                         </div>
                         {diffFromWinner !== null && (
                           <div className="text-[11px] font-medium text-rose-700 dark:text-rose-400">
-                            +{formatCurrency(diffFromWinner)} vs. melhor oferta
+                            +{formatCurrency(diffFromWinner)}{" "}
+                            {t("dashboard.vsBestOffer")}
                           </div>
                         )}
                       </div>
                     </div>
 
-                    {/* Progress bar of quoted items */}
                     <div className="mt-3 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] tabular-nums">
                         <span className="font-medium text-slate-600 dark:text-[#94A3B8]">
                           {vendor.quotedItemsCount}/
-                          {vendor.totalEligibleItemsCount} itens cotados
+                          {vendor.totalEligibleItemsCount}{" "}
+                          {t("dashboard.quotedItems")}
                         </span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {vendor.completionPercent}%

@@ -6,6 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/lib/store";
+import { useI18n } from "@/lib/i18n";
 import { ProjectStatus } from "@/lib/types";
 
 interface NewProjectModalProps {
@@ -16,6 +17,7 @@ interface NewProjectModalProps {
 export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
   const router = useRouter();
   const { createProject } = useAppStore();
+  const { t } = useI18n();
 
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
@@ -55,17 +57,17 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Novo Projeto de Construção"
-      description="Cadastre o orçamento base (MBT). O projeto já inicia com 3 fornecedores editáveis (Kamco, Shrewsbury, Northbridge)."
+      title={t("newProject.title")}
+      description={t("newProject.desc")}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            Nome do Projeto *
+            {t("newProject.nameLabel")}
           </label>
           <Input
             required
-            placeholder="Ex: Harbor Point Residences — Bldg B"
+            placeholder={t("newProject.namePlaceholder")}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -74,20 +76,20 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Revisão do Orçamento
+              {t("newProject.revisionLabel")}
             </label>
             <Input
-              placeholder="Ex: MBT R5"
+              placeholder="MBT R5"
               value={revision}
               onChange={(e) => setRevision(e.target.value)}
             />
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Localização (opcional)
+              {t("newProject.locationLabel")}
             </label>
             <Input
-              placeholder="Ex: Boston, MA"
+              placeholder="Boston, MA"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
             />
@@ -97,7 +99,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Material Budget (USD)
+              {t("newProject.materialBudgetLabel")}
             </label>
             <Input
               type="number"
@@ -110,7 +112,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Equipment / Fuel Budget (USD)
+              {t("newProject.equipBudgetLabel")}
             </label>
             <Input
               type="number"
@@ -125,26 +127,26 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
 
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            Status Inicial
+            {t("newProject.statusLabel")}
           </label>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as ProjectStatus)}
             className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:focus:border-[#3B82F6]"
           >
-            <option value="active">Em Andamento</option>
-            <option value="review">Em Revisão</option>
-            <option value="awarded">Fechado</option>
-            <option value="archived">Arquivado</option>
+            <option value="active">{t("status.active")}</option>
+            <option value="review">{t("status.review")}</option>
+            <option value="awarded">{t("status.awarded")}</option>
+            <option value="archived">{t("status.archived")}</option>
           </select>
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
           <Button type="button" variant="outline" onClick={onClose}>
-            Cancelar
+            {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={submitting}>
-            {submitting ? "Criando..." : "Criar Projeto"}
+            {submitting ? t("newProject.creating") : t("newProject.submit")}
           </Button>
         </div>
       </form>

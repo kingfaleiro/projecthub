@@ -1,13 +1,15 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronRight,
+  ChevronUp,
   ClipboardCheck,
   Database,
   FolderKanban,
+  Globe,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -15,13 +17,16 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Scale,
+  Settings,
+  UserCog,
   X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { useI18n } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { BuildCoreLogo } from "@/components/ui/buildcore-logo";
 import { ThemeSwitcher } from "./theme-switcher";
+import { LanguageToggle } from "./language-toggle";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_KEY = "buildcore:sidebar-collapsed";
@@ -42,6 +47,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useI18n();
   const {
     projects,
     authResolved,
@@ -53,6 +59,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+
+  const sidebarMenuRef = useRef<HTMLDivElement>(null);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
 
   const isLoginRoute = pathname === "/login";
   const requiresLogin = firebaseReady && !isAuthenticated;
@@ -64,6 +75,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        sidebarMenuRef.current &&
+        !sidebarMenuRef.current.contains(e.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+      if (
+        headerMenuRef.current &&
+        !headerMenuRef.current.contains(e.target as Node)
+      ) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", handleClickOutside);
+    return () => window.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   useEffect(() => {
@@ -88,23 +118,25 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   };
 
   const handleSignOut = async () => {
+    setProfileMenuOpen(false);
+    setHeaderMenuOpen(false);
     await signOutUser();
     router.replace("/login");
   };
 
   if (!authResolved) {
-    return <AuthLoadingSplash label="Verificando sessão..." />;
+    return <AuthLoadingSplash label={t("nav.verifyingSession")} />;
   }
 
   if (requiresLogin) {
     if (!isLoginRoute) {
-      return <AuthLoadingSplash label="Redirecionando para o login..." />;
+      return <AuthLoadingSplash label={t("nav.redirectingLogin")} />;
     }
     return <>{children}</>;
   }
 
   if (isLoginRoute && isAuthenticated) {
-    return <AuthLoadingSplash label="Abrindo BuildCore..." />;
+    return <AuthLoadingSplash label={t("nav.openingApp")} />;
   }
 
   const urlProjectId = pathname === "/project" ? searchParams.get("id") : null;
@@ -131,17 +163,24 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   };
 
   const tabLabelMap: Record<string, string> = {
-    overview: "Overview",
-    materials: "Material Check",
-    vendors: "Vendor Comparison",
+    overview: t("nav.overview"),
+    materials: t("nav.materialCheck"),
+    vendors: t("nav.vendorComparison"),
   };
+
+  const initials = (user?.displayName || user?.email || "BC")
+    .split(/[\s@]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
 
   const sidebarContent = (isMobile = false) => {
     const isCompact = !isMobile && collapsed;
 
     return (
       <div className="flex h-full flex-col border-r border-slate-200 bg-white dark:border-[#1F2937] dark:bg-[#111827]">
-        {/* BuildCore BC Monogram + Wordmark + Collapse Toggle */}
+        {/* BuildCore Logo + Collapse Toggle */}
         <div
           className={cn(
             "flex h-14 items-center border-b border-slate-200 px-3 dark:border-[#1F2937]",
@@ -160,7 +199,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={toggleCollapsed}
-              title="Recolher sidebar"
+              title={t("nav.collapseSidebar")}
               className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] cursor-pointer"
             >
               <PanelLeftClose className="h-4 w-4" />
@@ -184,7 +223,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={toggleCollapsed}
-              title="Expandir sidebar"
+              title={t("nav.expandSidebar")}
               className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] cursor-pointer"
             >
               <PanelLeftOpen className="h-4 w-4" />
@@ -200,7 +239,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#94A3B8]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#22D3EE]" />
-              Projeto Ativo
+              {t("nav.activeProject")}
             </label>
             <select
               id="sidebar-project-select"
@@ -210,7 +249,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 focus:border-[#3B82F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus:border-[#3B82F6]"
             >
               {projects.length === 0 ? (
-                <option value="">Sem projetos</option>
+                <option value="">{t("nav.noProjects")}</option>
               ) : (
                 projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -227,13 +266,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <div className="space-y-1">
             {!isCompact && (
               <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#94A3B8]/80">
-                Geral
+                {t("nav.general")}
               </p>
             )}
             <Link
               href="/"
               onClick={() => setMobileOpen(false)}
-              title="Portfólio de Projetos"
+              title={t("nav.portfolio")}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors",
                 pathname === "/"
@@ -249,7 +288,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 )}
               />
               {!isCompact && (
-                <span className="truncate">Portfólio de Projetos</span>
+                <span className="truncate">{t("nav.portfolio")}</span>
               )}
             </Link>
           </div>
@@ -258,7 +297,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <div className="space-y-1">
               {!isCompact && (
                 <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#94A3B8]/80">
-                  Controle do Projeto
+                  {t("nav.projectControl")}
                 </p>
               )}
 
@@ -266,19 +305,19 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 [
                   {
                     key: "overview",
-                    label: "Overview",
+                    label: t("nav.overview"),
                     icon: LayoutDashboard,
                     count: null,
                   },
                   {
                     key: "materials",
-                    label: "Material Check",
+                    label: t("nav.materialCheck"),
                     icon: ClipboardCheck,
                     count: activeProject.materials.length,
                   },
                   {
                     key: "vendors",
-                    label: "Vendor Comparison",
+                    label: t("nav.vendorComparison"),
                     icon: Scale,
                     count: activeProject.vendors.length,
                   },
@@ -332,45 +371,132 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               })}
             </div>
           )}
+
+          {/* System / Profile Settings Link */}
+          <div className="space-y-1">
+            {!isCompact && (
+              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-[#94A3B8]/80">
+                {t("nav.system")}
+              </p>
+            )}
+            <Link
+              href="/settings"
+              onClick={() => setMobileOpen(false)}
+              title={t("nav.settings")}
+              className={cn(
+                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors",
+                pathname === "/settings"
+                  ? "bg-blue-50 text-[#2563EB] dark:bg-[#3B82F6]/15 dark:text-[#F8FAFC] dark:ring-1 dark:ring-[#3B82F6]/30"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937]/70 dark:hover:text-[#F8FAFC]",
+                isCompact && "justify-center px-0"
+              )}
+            >
+              <Settings
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  pathname === "/settings"
+                    ? "text-[#3B82F6] dark:text-[#22D3EE]"
+                    : ""
+                )}
+              />
+              {!isCompact && (
+                <span className="truncate">{t("nav.settings")}</span>
+              )}
+            </Link>
+          </div>
         </nav>
 
-        {/* Bottom: Theme Switcher + Authenticated Account Footer */}
-        <div className="space-y-2.5 border-t border-slate-200 p-3 dark:border-[#1F2937]">
+        {/* Bottom: Theme Switcher + Interactive Profile Menu */}
+        <div
+          ref={sidebarMenuRef}
+          className="relative space-y-2.5 border-t border-slate-200 p-3 dark:border-[#1F2937]"
+        >
           <ThemeSwitcher collapsed={isCompact} />
 
-          {!isCompact ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-[#1F2937] dark:bg-[#090D16]">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-slate-900 dark:text-[#F8FAFC]">
-                  {user?.displayName || "Usuário"}
+          {/* Profile Popover Menu */}
+          {profileMenuOpen && (
+            <div
+              className={cn(
+                "absolute bottom-[74px] z-50 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-[#1F2937] dark:bg-[#111827]",
+                isCompact ? "left-14" : "left-3 right-3 w-auto"
+              )}
+            >
+              <div className="border-b border-slate-100 px-2.5 py-2 dark:border-[#1F2937]">
+                <p className="truncate text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  {user?.displayName || "User"}
                 </p>
                 <p className="truncate text-[10px] text-slate-500 dark:text-[#94A3B8]">
-                  {user?.email}
+                  {user?.jobTitle || user?.email}
                 </p>
               </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 shrink-0"
-                title="Sair da conta"
-                onClick={handleSignOut}
-              >
-                <LogOut className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          ) : (
-            <div className="flex justify-center">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                title="Sair da conta"
-                onClick={handleSignOut}
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
+
+              <div className="py-1">
+                <Link
+                  href="/settings"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setMobileOpen(false);
+                  }}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-[#F8FAFC] dark:hover:bg-[#1F2937]"
+                >
+                  <UserCog className="h-3.5 w-3.5 text-[#3B82F6] dark:text-[#22D3EE]" />
+                  {t("nav.settings")}
+                </Link>
+
+                <div className="flex items-center justify-between px-2.5 py-1.5">
+                  <span className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+                    <Globe className="h-3.5 w-3.5" />
+                    {t("nav.language")}
+                  </span>
+                  <LanguageToggle />
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-1 dark:border-[#1F2937]">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15 cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  {t("nav.signOutAccount")}
+                </button>
+              </div>
             </div>
           )}
+
+          {/* Profile Trigger Button */}
+          <button
+            type="button"
+            onClick={() => setProfileMenuOpen((v) => !v)}
+            aria-label={t("nav.profileMenu")}
+            className={cn(
+              "flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-left transition-colors hover:border-slate-300 dark:border-[#1F2937] dark:bg-[#090D16] dark:hover:border-slate-700 cursor-pointer",
+              isCompact && "justify-center px-0"
+            )}
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#3B82F6]/30 bg-[#3B82F6]/15 font-display text-[11px] font-bold text-[#3B82F6] dark:text-[#22D3EE]">
+              {initials}
+            </span>
+            {!isCompact && (
+              <>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-medium text-slate-900 dark:text-[#F8FAFC]">
+                    {user?.displayName || "User"}
+                  </p>
+                  <p className="truncate text-[10px] text-slate-500 dark:text-[#94A3B8]">
+                    {user?.email}
+                  </p>
+                </div>
+                <ChevronUp
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform dark:text-[#94A3B8]",
+                    profileMenuOpen ? "rotate-180" : ""
+                  )}
+                />
+              </>
+            )}
+          </button>
         </div>
       </div>
     );
@@ -416,7 +542,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              aria-label="Abrir menu"
+              aria-label={t("nav.openMenu")}
               className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" />
@@ -435,7 +561,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                     : "text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
                 )}
               >
-                Portfólio
+                {t("nav.portfolioShort")}
               </Link>
 
               {pathname === "/project" && currentProjectInView && (
@@ -449,7 +575,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   </Link>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
                   <span className="whitespace-nowrap font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                    {tabLabelMap[activeTab ?? "overview"] ?? "Overview"}
+                    {tabLabelMap[activeTab ?? "overview"] ?? t("nav.overview")}
                   </span>
                   <Badge
                     variant="info"
@@ -459,23 +585,82 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   </Badge>
                 </>
               )}
+
+              {pathname === "/settings" && (
+                <>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
+                  <span className="whitespace-nowrap font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {t("nav.settings")}
+                  </span>
+                </>
+              )}
             </nav>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            <Badge variant="success" className="hidden sm:inline-flex">
+            <Badge variant="success" className="hidden md:inline-flex">
               <Database className="h-3 w-3" />
-              Firestore Live
+              {t("nav.firestoreLive")}
             </Badge>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleSignOut}
-              className="text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sair</span>
-            </Button>
+
+            <LanguageToggle compact />
+
+            {/* Header Profile Dropdown */}
+            <div ref={headerMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setHeaderMenuOpen((v) => !v)}
+                aria-label={t("nav.profileMenu")}
+                className="flex h-8 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:hover:bg-[#1F2937] cursor-pointer"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded bg-[#3B82F6]/15 font-display text-[10px] font-bold text-[#3B82F6] dark:text-[#22D3EE]">
+                  {initials}
+                </span>
+                <span className="hidden max-w-[120px] truncate sm:inline">
+                  {user?.displayName || t("nav.settingsShort")}
+                </span>
+              </button>
+
+              {headerMenuOpen && (
+                <div className="absolute right-0 top-10 z-50 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-[#1F2937] dark:bg-[#111827]">
+                  <div className="border-b border-slate-100 px-2.5 py-2 dark:border-[#1F2937]">
+                    <p className="truncate text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                      {user?.displayName || "User"}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-500 dark:text-[#94A3B8]">
+                      {user?.email}
+                    </p>
+                  </div>
+                  <div className="py-1">
+                    <Link
+                      href="/settings"
+                      onClick={() => setHeaderMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-[#F8FAFC] dark:hover:bg-[#1F2937]"
+                    >
+                      <UserCog className="h-3.5 w-3.5 text-[#3B82F6] dark:text-[#22D3EE]" />
+                      {t("nav.settings")}
+                    </Link>
+                    <div className="flex items-center justify-between px-2.5 py-1.5">
+                      <span className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+                        <Globe className="h-3.5 w-3.5" />
+                        {t("nav.language")}
+                      </span>
+                      <LanguageToggle />
+                    </div>
+                  </div>
+                  <div className="border-t border-slate-100 pt-1 dark:border-[#1F2937]">
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/15 cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      {t("nav.signOutAccount")}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -490,7 +675,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense fallback={<AuthLoadingSplash label="Carregando..." />}>
+    <Suspense fallback={<AuthLoadingSplash label="BuildCore..." />}>
       <AppShellInner>{children}</AppShellInner>
     </Suspense>
   );

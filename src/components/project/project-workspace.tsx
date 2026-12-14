@@ -11,6 +11,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { useI18n } from "@/lib/i18n";
 import { computeProjectAnalytics } from "@/lib/calculations";
 import { ProjectStatus } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ type ProjectTab = "overview" | "materials" | "vendors";
 export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useI18n();
   const { getProject, updateProject, isLoading } = useAppStore();
   const project = getProject(projectId);
 
@@ -87,7 +89,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   if (isLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
-        Carregando projeto...
+        {t("workspace.loading")}
       </div>
     );
   }
@@ -96,15 +98,15 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
         <p className="text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
-          Projeto não encontrado
+          {t("workspace.notFoundTitle")}
         </p>
         <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-          O projeto pode ter sido removido ou o endereço está incorreto.
+          {t("workspace.notFoundDesc")}
         </p>
         <Link href="/">
           <Button variant="outline" size="sm">
             <ArrowLeft className="h-3.5 w-3.5" />
-            Voltar ao Portfólio
+            {t("workspace.backToPortfolio")}
           </Button>
         </Link>
       </div>
@@ -133,7 +135,6 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Inline Tab Switcher (synced with Sidebar) */}
           <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-[#1F2937] dark:bg-[#111827]">
             <button
               type="button"
@@ -146,7 +147,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               )}
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
-              Overview
+              {t("nav.overview")}
             </button>
 
             <button
@@ -160,7 +161,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               )}
             >
               <ClipboardCheck className="h-3.5 w-3.5" />
-              Material Check
+              {t("nav.materialCheck")}
               <span
                 className={cn(
                   "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
@@ -184,7 +185,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               )}
             >
               <Scale className="h-3.5 w-3.5" />
-              Vendor Comparison
+              {t("nav.vendorComparison")}
               <span
                 className={cn(
                   "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
@@ -200,7 +201,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
           <Button variant="outline" size="sm" onClick={openSettings}>
             <Settings2 className="h-3.5 w-3.5" />
-            Orçamento
+            {t("workspace.budgetBtn")}
           </Button>
         </div>
       </div>
@@ -222,13 +223,13 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
       <Dialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        title="Configurações & Orçamento do Projeto"
-        description="Atualize revisão MBT, orçamentos de Material e Equipment/Fuel ou status do projeto."
+        title={t("workspace.settingsTitle")}
+        description={t("workspace.settingsDesc")}
       >
         <form onSubmit={handleSaveSettings} className="space-y-4">
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Nome do Projeto
+              {t("workspace.projectName")}
             </label>
             <Input
               required
@@ -239,7 +240,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Revisão MBT
+                {t("workspace.revisionMbt")}
               </label>
               <Input
                 value={editRevision}
@@ -248,7 +249,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Localização
+                {t("workspace.location")}
               </label>
               <Input
                 value={editLocation}
@@ -259,7 +260,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Material Budget (USD)
+                {t("newProject.materialBudgetLabel")}
               </label>
               <Input
                 type="number"
@@ -272,7 +273,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Equipment / Fuel Budget (USD)
+                {t("newProject.equipBudgetLabel")}
               </label>
               <Input
                 type="number"
@@ -286,17 +287,17 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Status
+              {t("workspace.status")}
             </label>
             <select
               value={editStatus}
               onChange={(e) => setEditStatus(e.target.value as ProjectStatus)}
               className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC]"
             >
-              <option value="active">Em Andamento</option>
-              <option value="review">Em Revisão</option>
-              <option value="awarded">Fechado</option>
-              <option value="archived">Arquivado</option>
+              <option value="active">{t("status.active")}</option>
+              <option value="review">{t("status.review")}</option>
+              <option value="awarded">{t("status.awarded")}</option>
+              <option value="archived">{t("status.archived")}</option>
             </select>
           </div>
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
@@ -305,10 +306,10 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               variant="outline"
               onClick={() => setSettingsOpen(false)}
             >
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button type="submit" variant="primary">
-              Salvar Alterações
+              {t("common.save")}
             </Button>
           </div>
         </form>

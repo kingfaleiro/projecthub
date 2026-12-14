@@ -6,6 +6,15 @@ rules_version = '2';
 //
 // This security rules file assumes the following data structures:
 //
+// Collection: users
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - displayName: string (optional, 0..120 chars) - User display name
+//   - jobTitle: string (optional, 0..120 chars) - User job title
+//   - company: string (optional, 0..120 chars) - User company name
+//   - locale: string (required, enum: 'pt-BR' | 'en') - Preferred UI locale
+//   - updatedAt: timestamp | string (optional, 1..64 chars if string)
+//
 // Collection: projects
 // Document ID: {projectId} (auto-generated or client-specified)
 // Fields:
@@ -122,6 +131,14 @@ service cloud.firestore {
              data[field].size() <= maxLen;
     }
 
+    // Validate optional string type and inclusive length bounds
+    function isOptionalStringLength(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
     // Validate finite number (int or float within safe bounds to prevent NaN/Infinity)
     function isFiniteNumber(val) {
       return (val is int || val is float) &&
@@ -170,6 +187,29 @@ service cloud.firestore {
     // ===============================================================
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
+
+    function isValidUserProfile(data) {
+      let allowedFields = [
+        'displayName',
+        'jobTitle',
+        'company',
+        'locale',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'locale'
+      ];
+      let validLocales = ['pt-BR', 'en'];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             isOptionalStringLength(data, 'displayName', 0, 120) &&
+             isOptionalStringLength(data, 'jobTitle', 0, 120) &&
+             isOptionalStringLength(data, 'company', 0, 120) &&
+             data.locale is string &&
+             data.locale in validLocales &&
+             isOptionalTimestampOrString(data, 'updatedAt');
+    }
 
     function isValidProject(data) {
       let allowedFields = [
@@ -272,6 +312,15 @@ service cloud.firestore {
     // ===============================================================
     // Collection Rules
     // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) &&
+                       isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
 
     match /projects/{projectId} {
       allow read: if isDocOwner();

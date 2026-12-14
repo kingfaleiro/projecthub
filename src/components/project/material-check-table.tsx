@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   FileSpreadsheet,
   Filter,
@@ -39,6 +40,8 @@ interface MaterialCheckTableProps {
 }
 
 export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { addMaterial, updateMaterial, removeMaterial, replaceMaterials } =
     useAppStore();
 
@@ -46,6 +49,13 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
   const [checkFilter, setCheckFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [importOpen, setImportOpen] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("import") === "1") {
+      setImportOpen(true);
+      router.replace(`/project?id=${project.id}&tab=materials`);
+    }
+  }, [searchParams, project.id, router]);
 
   const evaluated = useMemo(
     () => evaluateMaterials(project.materials),

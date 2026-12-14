@@ -6,7 +6,10 @@ import {
   BarChart3,
   CheckSquare,
   DollarSign,
+  FileSpreadsheet,
   PieChart as PieChartIcon,
+  Plus,
+  Scale,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -24,11 +27,7 @@ import {
   YAxis,
 } from "recharts";
 import { Project, ProjectAnalytics } from "@/lib/types";
-import {
-  formatCurrency,
-  formatDateShort,
-  formatPercent,
-} from "@/lib/format";
+import { formatCurrency, formatDateShort } from "@/lib/format";
 import {
   Card,
   CardContent,
@@ -37,13 +36,18 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { VendorStatusBadge } from "@/components/ui/status-badges";
+import { ProjectHealthBar } from "@/components/ui/project-health-bar";
 import { cn } from "@/lib/utils";
 
 interface ProjectDashboardProps {
   project: Project;
   analytics: ProjectAnalytics;
-  onNavigateTab: (tab: "materials" | "vendors") => void;
+  onNavigateTab: (
+    tab: "materials" | "vendors",
+    options?: { openImport?: boolean }
+  ) => void;
 }
 
 export function ProjectDashboard({
@@ -59,128 +63,112 @@ export function ProjectDashboard({
     (d) => d.count > 0
   );
 
+  const hasAnyVendorPrices = analytics.vendorSummaries.some(
+    (v) => v.quotedItemsCount > 0
+  );
+
   return (
     <div className="space-y-5">
-      {/* KPI Row */}
+      {/* Executive KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* KPI 1: Total Budget */}
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
                 Orçamento Total
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300">
-                <Wallet className="h-3.5 w-3.5" />
-              </div>
+              <Wallet className="h-4 w-4 text-slate-400 dark:text-slate-500" />
             </div>
-            <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {formatCurrency(analytics.totalBudget)}
             </div>
-            <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400 tabular-nums">
-              <div className="flex items-center justify-between">
-                <span>Material Budget</span>
-                <span className="font-medium text-slate-700 dark:text-slate-200">
-                  {formatCurrency(analytics.materialBudget)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Equipment / Fuel Budget</span>
-                <span className="font-medium text-slate-700 dark:text-slate-200">
-                  {formatCurrency(analytics.equipmentFuelBudget)}
-                </span>
-              </div>
-            </div>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Mat: {formatCurrency(analytics.materialBudget)} • Equip/Fuel:{" "}
+              {formatCurrency(analytics.equipmentFuelBudget)}
+            </p>
           </CardContent>
         </Card>
 
         {/* KPI 2: Items with both qty */}
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
                 Items with both qty
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-400">
-                <CheckSquare className="h-3.5 w-3.5" />
-              </div>
+              <CheckSquare className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
             </div>
-            <div className="mt-2.5 flex items-baseline gap-2 tabular-nums">
-              <span className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                {analytics.itemsWithBothQty} de {analytics.totalItems}
+            <div className="mt-2 flex items-baseline gap-2 tabular-nums">
+              <span className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {analytics.itemsWithBothQty}/{analytics.totalItems}
               </span>
               <span className="text-xs font-semibold text-[#0F766E] dark:text-teal-400">
-                ({analytics.itemsWithBothQtyPercent}%)
+                {analytics.itemsWithBothQtyPercent}%
               </span>
             </div>
-            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <div
-                className="h-full rounded-full bg-[#0F766E] dark:bg-teal-500 transition-all"
-                style={{ width: `${analytics.itemsWithBothQtyPercent}%` }}
-              />
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              <span>{analytics.eligibleForQuoteCount} elegíveis p/ cotação</span>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {analytics.eligibleForQuoteCount} elegíveis p/ cotação •{" "}
               <button
                 type="button"
                 onClick={() => onNavigateTab("materials")}
                 className="font-medium text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
               >
-                Conferir →
+                Abrir Material Check →
               </button>
-            </div>
+            </p>
           </CardContent>
         </Card>
 
         {/* KPI 3: Lowest complete quote + Balance vs Budget */}
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Lowest complete quote
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+                Lowest Complete Quote
               </span>
-              <div
-                className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-lg border",
-                  analytics.balanceVsBudget === null
-                    ? "border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400"
-                    : isBalancePositive
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
-                      : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400"
-                )}
-              >
-                {analytics.balanceVsBudget !== null && !isBalancePositive ? (
-                  <TrendingDown className="h-3.5 w-3.5" />
-                ) : (
-                  <TrendingUp className="h-3.5 w-3.5" />
-                )}
-              </div>
+              {analytics.balanceVsBudget !== null && !isBalancePositive ? (
+                <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+              ) : (
+                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              )}
             </div>
-            <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {analytics.lowestCompleteQuote
                 ? formatCurrency(analytics.lowestCompleteQuote.totalQuote)
                 : "—"}
             </div>
-            {analytics.lowestCompleteQuote && analytics.balanceVsBudget !== null ? (
-              <div
-                className={cn(
-                  "mt-2.5 flex items-center justify-between rounded-md border px-2.5 py-1 text-[11px] font-medium tabular-nums",
-                  isBalancePositive
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
-                    : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400"
-                )}
-              >
-                <span>
-                  {isBalancePositive ? "Saldo disponível" : "Faltando (déficit)"}
+            {analytics.lowestCompleteQuote &&
+            analytics.balanceVsBudget !== null &&
+            analytics.balanceVsBudgetPercent !== null ? (
+              <p className="mt-2 text-xs tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400">
+                  Saldo vs. Orçamento:{" "}
                 </span>
-                <span className="font-semibold">
+                <strong
+                  className={cn(
+                    "font-semibold",
+                    isBalancePositive
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-700 dark:text-rose-400"
+                  )}
+                >
+                  {analytics.balanceVsBudget > 0 ? "+" : ""}
                   {formatCurrency(analytics.balanceVsBudget)} (
-                  {formatPercent(analytics.balanceVsBudgetPercent)})
-                </span>
-              </div>
+                  {Math.abs(analytics.balanceVsBudgetPercent).toFixed(1)}%{" "}
+                  {isBalancePositive ? "abaixo do budget" : "acima do budget"})
+                </strong>
+              </p>
             ) : (
-              <p className="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400">
-                Nenhuma cotação &ldquo;Complete&rdquo; registrada ainda.
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                Sem cotação completa •{" "}
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab("vendors")}
+                  className="font-medium text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
+                >
+                  Adicionar cotações →
+                </button>
               </p>
             )}
           </CardContent>
@@ -188,48 +176,87 @@ export function ProjectDashboard({
 
         {/* KPI 4: Savings vs next offer */}
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Savings vs. next offer
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+                Savings vs. Next Offer
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400">
-                <DollarSign className="h-3.5 w-3.5" />
-              </div>
+              <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             </div>
-            <div className="mt-2.5 text-2xl font-semibold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
               {analytics.savingsVsNextOffer !== null
                 ? formatCurrency(analytics.savingsVsNextOffer)
                 : "—"}
             </div>
-            <div className="mt-2.5 border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {analytics.lowestCompleteQuote &&
               analytics.secondLowestCompleteQuote ? (
-                <span>
-                  <strong className="text-slate-800 dark:text-slate-200">
+                <>
+                  <strong className="font-semibold text-slate-700 dark:text-slate-200">
                     {analytics.lowestCompleteQuote.name}
                   </strong>{" "}
-                  vs. {analytics.secondLowestCompleteQuote.name} (
-                  <span className="tabular-nums">
-                    {formatCurrency(
-                      analytics.secondLowestCompleteQuote.totalQuote
-                    )}
-                  </span>
+                  vs. 2ª oferta ({analytics.secondLowestCompleteQuote.name}:{" "}
+                  {formatCurrency(
+                    analytics.secondLowestCompleteQuote.totalQuote
+                  )}
                   )
-                </span>
+                </>
               ) : (
-                <span>
-                  Exibida quando houver{" "}
-                  <strong className="text-slate-700 dark:text-slate-200">
+                <>
+                  Disponível com{" "}
+                  <strong className="font-semibold text-slate-700 dark:text-slate-200">
                     2+ cotações completas
                   </strong>{" "}
-                  ({analytics.completeVendors.length} atual).
-                </span>
+                  ({analytics.completeVendors.length} atual)
+                </>
               )}
-            </div>
+            </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Project Health Segmented Bar Strip */}
+      <Card>
+        <CardContent className="p-4 sm:px-5">
+          <div className="mb-2.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <span className="uppercase text-xs font-semibold tracking-wider text-slate-500 dark:text-slate-400">
+                Saúde do Material Check
+              </span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                •
+              </span>
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums">
+                {analytics.totalItems}{" "}
+                {analytics.totalItems === 1 ? "item" : "itens"}
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Passe o mouse nos segmentos para ver detalhes
+            </span>
+          </div>
+
+          {analytics.totalItems === 0 ? (
+            <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50 sm:flex-row sm:items-center">
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Nenhum item de material importado ainda neste projeto.
+              </p>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() =>
+                  onNavigateTab("materials", { openImport: true })
+                }
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                Importar planilha MBT
+              </Button>
+            </div>
+          ) : (
+            <ProjectHealthBar analytics={analytics} size="md" showLegend />
+          )}
+        </CardContent>
+      </Card>
 
       {/* Middle Section: Material Status Distribution + Vendor Comparison Cards */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -237,9 +264,9 @@ export function ProjectDashboard({
         <Card className="lg:col-span-5">
           <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
             <div>
-              <CardTitle>Distribuição de Status dos Materiais</CardTitle>
+              <CardTitle>Distribuição de Status</CardTitle>
               <CardDescription>
-                {analytics.totalItems} itens cadastrados no Material Check
+                Composição detalhada do Material Check
               </CardDescription>
             </div>
             <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-800">
@@ -273,8 +300,37 @@ export function ProjectDashboard({
           </CardHeader>
           <CardContent className="pt-2">
             {analytics.totalItems === 0 ? (
-              <div className="flex h-60 items-center justify-center text-xs text-slate-400 dark:text-slate-500">
-                Adicione ou importe itens em Material Check para visualizar o gráfico.
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0F766E] dark:border-slate-800 dark:bg-slate-900 dark:text-teal-400">
+                  <FileSpreadsheet className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Nenhum material importado
+                </p>
+                <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
+                  Importe a planilha MBT ou adicione itens manualmente para
+                  acompanhar divergências e unidades.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() =>
+                      onNavigateTab("materials", { openImport: true })
+                    }
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5" />
+                    Importar planilha MBT
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onNavigateTab("materials")}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Adicionar item
+                  </Button>
+                </div>
               </div>
             ) : (
               <>
@@ -383,15 +439,6 @@ export function ProjectDashboard({
                     </div>
                   ))}
                 </div>
-                {analytics.unitReviewCount > 0 && (
-                  <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-400 tabular-nums">
-                    Unit review inclui{" "}
-                    <strong>{analytics.statusCounts["Check units"]}</strong> Check
-                    units +{" "}
-                    <strong>{analytics.statusCounts["Add unit"]}</strong> Add
-                    unit.
-                  </p>
-                )}
               </>
             )}
           </CardContent>
@@ -401,23 +448,56 @@ export function ProjectDashboard({
         <Card className="lg:col-span-7">
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>
-              <CardTitle>Comparativo de Fornecedores</CardTitle>
+              <CardTitle>Fornecedores &amp; Cotações</CardTitle>
               <CardDescription>
-                Progresso de preenchimento, status da cotação e valor total com frete
+                Progresso de preenchimento, status e valor total com frete
               </CardDescription>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => onNavigateTab("vendors")}
-              className="text-xs font-medium text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
             >
-              Editar cotações →
-            </button>
+              <Scale className="h-3.5 w-3.5" />
+              Gerenciar Cotações
+            </Button>
           </CardHeader>
           <CardContent className="space-y-3">
-            {analytics.vendorSummaries.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Nenhum fornecedor cadastrado neste projeto.
+            {analytics.vendorSummaries.length === 0 || !hasAnyVendorPrices ? (
+              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#0F766E] dark:border-slate-800 dark:bg-slate-900 dark:text-teal-400">
+                  <Scale className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Nenhuma cotação preenchida ainda
+                </p>
+                <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+                  {analytics.eligibleForQuoteCount > 0
+                    ? `Você já tem ${analytics.eligibleForQuoteCount} itens elegíveis (Final Qty > 0). Adicione os preços unitários dos fornecedores para comparar.`
+                    : "Preencha as quantidades finais no Material Check e adicione os preços unitários dos fornecedores."}
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onNavigateTab("vendors")}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Adicionar cotações
+                  </Button>
+                  {analytics.totalItems === 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        onNavigateTab("materials", { openImport: true })
+                      }
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      Importar planilha MBT
+                    </Button>
+                  )}
+                </div>
               </div>
             ) : (
               analytics.vendorSummaries.map((vendor) => {
@@ -427,16 +507,17 @@ export function ProjectDashboard({
                   analytics.lowestCompleteQuote &&
                   vendor.status === "Complete" &&
                   !isWinner
-                    ? vendor.totalQuote - analytics.lowestCompleteQuote.totalQuote
+                    ? vendor.totalQuote -
+                      analytics.lowestCompleteQuote.totalQuote
                     : null;
 
                 return (
                   <div
                     key={vendor.vendorId}
                     className={cn(
-                      "rounded-lg border p-3.5 transition-colors",
+                      "rounded-lg border p-4 transition-colors",
                       isWinner
-                        ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/10"
+                        ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-500/40 dark:bg-emerald-500/10"
                         : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950/50"
                     )}
                   >
@@ -450,37 +531,44 @@ export function ProjectDashboard({
                           {isWinner && (
                             <Badge variant="success">
                               <Award className="h-3 w-3" />
-                              Melhor Cotação
+                              Best Complete Quote
                             </Badge>
                           )}
                         </div>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                           Quote date: {formatDateShort(vendor.quoteDate)} •
-                          Itens: {formatCurrency(vendor.itemsSubtotal)} • Frete:{" "}
-                          {formatCurrency(vendor.freight)}
+                          Materiais: {formatCurrency(vendor.itemsSubtotal)} •
+                          Frete: {formatCurrency(vendor.freight)}
                         </p>
                       </div>
 
                       <div className="text-left sm:text-right tabular-nums">
-                        <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        <div
+                          className={cn(
+                            "text-lg font-bold",
+                            isWinner
+                              ? "text-emerald-700 dark:text-emerald-400"
+                              : "text-slate-900 dark:text-slate-100"
+                          )}
+                        >
                           {vendor.quotedItemsCount > 0 || vendor.freight > 0
                             ? formatCurrency(vendor.totalQuote)
                             : "—"}
                         </div>
                         {diffFromWinner !== null && (
                           <div className="text-[11px] font-medium text-rose-700 dark:text-rose-400">
-                            +{formatCurrency(diffFromWinner)} vs. menor oferta
+                            +{formatCurrency(diffFromWinner)} vs. melhor oferta
                           </div>
                         )}
                       </div>
                     </div>
 
                     {/* Progress bar of quoted items */}
-                    <div className="mt-2.5 space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
-                        <span>
-                          Itens cotados: {vendor.quotedItemsCount} de{" "}
-                          {vendor.totalEligibleItemsCount}
+                    <div className="mt-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] tabular-nums">
+                        <span className="font-medium text-slate-600 dark:text-slate-400">
+                          {vendor.quotedItemsCount}/
+                          {vendor.totalEligibleItemsCount} itens cotados
                         </span>
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           {vendor.completionPercent}%
@@ -491,7 +579,7 @@ export function ProjectDashboard({
                           className={cn(
                             "h-full rounded-full transition-all",
                             vendor.status === "Complete"
-                              ? "bg-emerald-600 dark:bg-emerald-500"
+                              ? "bg-emerald-500"
                               : vendor.status === "Pending"
                                 ? "bg-amber-500"
                                 : "bg-slate-300 dark:bg-slate-600"

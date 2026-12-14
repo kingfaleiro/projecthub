@@ -35,8 +35,14 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const activeTab: ProjectTab =
     rawTab === "materials" || rawTab === "vendors" ? rawTab : "overview";
 
-  const setActiveTab = (tab: ProjectTab) => {
-    router.replace(`/project?id=${projectId}&tab=${tab}`);
+  const setActiveTab = (
+    tab: ProjectTab,
+    options?: { openImport?: boolean }
+  ) => {
+    const query = options?.openImport
+      ? `/project?id=${projectId}&tab=${tab}&import=1`
+      : `/project?id=${projectId}&tab=${tab}`;
+    router.replace(query);
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -204,7 +210,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         <ProjectDashboard
           project={project}
           analytics={analytics}
-          onNavigateTab={(tab) => setActiveTab(tab)}
+          onNavigateTab={(tab, options) => setActiveTab(tab, options)}
         />
       )}
       {activeTab === "materials" && <MaterialCheckTable project={project} />}

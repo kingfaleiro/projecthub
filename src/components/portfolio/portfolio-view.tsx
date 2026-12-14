@@ -7,6 +7,8 @@ import {
   ArrowUpRight,
   CheckCircle2,
   DollarSign,
+  FileSpreadsheet,
+  FolderPlus,
   LayoutGrid,
   List,
   Plus,
@@ -24,6 +26,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ProjectStatusBadge } from "@/components/ui/status-badges";
+import { ProjectHealthBar } from "@/components/ui/project-health-bar";
 import { NewProjectModal } from "./new-project-modal";
 import { cn } from "@/lib/utils";
 
@@ -124,6 +127,9 @@ export function PortfolioView() {
     );
   }
 
+  const isPortfolioBalancePositive =
+    portfolioTotals.balance !== null && portfolioTotals.balance >= 0;
+
   return (
     <div className="space-y-5">
       {/* Page Header */}
@@ -136,8 +142,8 @@ export function PortfolioView() {
             Portfólio de Projetos
           </h1>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            Controle financeiro consolidado de orçamentos MBT, conferência de
-            quantidades e cotações completas de fornecedores.
+            Controle financeiro consolidado de orçamentos MBT, saúde de
+            conferência e melhores cotações completas.
           </p>
         </div>
 
@@ -153,104 +159,92 @@ export function PortfolioView() {
         </div>
       )}
 
-      {/* Consolidated KPI Cards */}
+      {/* Executive KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Orçamento Total (Portfólio)
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+                Orçamento Total
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-300">
-                <Wallet className="h-3.5 w-3.5" />
-              </div>
+              <Wallet className="h-4 w-4 text-slate-400 dark:text-slate-500" />
             </div>
-            <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {formatCurrency(portfolioTotals.totalBudget)}
             </div>
-            <div className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400 tabular-nums">
-              <span>Mat: {formatCurrency(portfolioTotals.totalMaterialBudget)}</span>
-              <span>Equip: {formatCurrency(portfolioTotals.totalEquipmentBudget)}</span>
-            </div>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Mat: {formatCurrency(portfolioTotals.totalMaterialBudget)} • Equip:{" "}
+              {formatCurrency(portfolioTotals.totalEquipmentBudget)}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Total Cotado / Comprometido
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+                Total Comprometido
               </span>
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] dark:border-teal-500/30 dark:bg-teal-500/15 dark:text-teal-400">
-                <DollarSign className="h-3.5 w-3.5" />
-              </div>
+              <DollarSign className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
             </div>
-            <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {portfolioTotals.projectsWithCompleteQuote > 0
                 ? formatCurrency(portfolioTotals.totalCommitted)
                 : "—"}
             </div>
-            <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400 tabular-nums">
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               Menor cotação completa em{" "}
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
+              <strong className="font-semibold text-slate-700 dark:text-slate-200">
                 {portfolioTotals.projectsWithCompleteQuote} de {projects.length}
-              </span>{" "}
+              </strong>{" "}
               projetos
             </p>
           </CardContent>
         </Card>
 
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Saldo Disponível / Déficit
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+                Saldo vs. Orçamento
               </span>
-              <div
-                className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-lg border",
-                  portfolioTotals.balance === null
-                    ? "border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-400"
-                    : portfolioTotals.balance >= 0
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
-                      : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400"
-                )}
-              >
-                {portfolioTotals.balance !== null && portfolioTotals.balance < 0 ? (
-                  <TrendingDown className="h-3.5 w-3.5" />
-                ) : (
-                  <TrendingUp className="h-3.5 w-3.5" />
-                )}
-              </div>
+              {portfolioTotals.balance !== null && !isPortfolioBalancePositive ? (
+                <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+              ) : (
+                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              )}
             </div>
             <div
               className={cn(
-                "mt-2.5 text-2xl font-semibold tracking-tight tabular-nums",
+                "mt-2 text-3xl font-bold tracking-tight tabular-nums",
                 portfolioTotals.balance === null
                   ? "text-slate-400 dark:text-slate-500"
-                  : portfolioTotals.balance >= 0
+                  : isPortfolioBalancePositive
                     ? "text-emerald-700 dark:text-emerald-400"
                     : "text-rose-700 dark:text-rose-400"
               )}
             >
               {portfolioTotals.balance !== null
-                ? formatCurrency(portfolioTotals.balance)
+                ? `${portfolioTotals.balance > 0 ? "+" : ""}${formatCurrency(portfolioTotals.balance)}`
                 : "—"}
             </div>
-            <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400 tabular-nums">
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
               {portfolioTotals.balancePercent !== null ? (
                 <>
-                  <span
+                  <strong
                     className={cn(
                       "font-semibold",
-                      portfolioTotals.balance! >= 0
+                      isPortfolioBalancePositive
                         ? "text-emerald-700 dark:text-emerald-400"
                         : "text-rose-700 dark:text-rose-400"
                     )}
                   >
-                    {formatPercent(portfolioTotals.balancePercent)}
-                  </span>{" "}
-                  sobre projetos com cotação completa
+                    {Math.abs(portfolioTotals.balancePercent).toFixed(1)}%{" "}
+                    {isPortfolioBalancePositive
+                      ? "abaixo do budget"
+                      : "acima do budget"}
+                  </strong>{" "}
+                  nos projetos cotados
                 </>
               ) : (
                 "Aguardando cotações completas"
@@ -260,34 +254,32 @@ export function PortfolioView() {
         </Card>
 
         <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
                 Alertas Pendentes
               </span>
-              <div
-                className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-lg border",
-                  portfolioTotals.totalAlerts > 0
-                    ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400"
-                )}
-              >
-                {portfolioTotals.totalAlerts > 0 ? (
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                )}
-              </div>
+              {portfolioTotals.totalAlerts > 0 ? (
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              )}
             </div>
-            <div className="mt-2.5 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {portfolioTotals.totalAlerts}
             </div>
-            <p className="mt-2 border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400 tabular-nums">
-              Revisão de unidade, qty ausente ou Over •{" "}
-              <span className="font-semibold text-rose-700 dark:text-rose-400">
-                {portfolioTotals.overBudgetCount} em déficit
-              </span>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              Itens em revisão/pendentes •{" "}
+              <strong
+                className={cn(
+                  "font-semibold",
+                  portfolioTotals.overBudgetCount > 0
+                    ? "text-rose-700 dark:text-rose-400"
+                    : "text-emerald-700 dark:text-emerald-400"
+                )}
+              >
+                {portfolioTotals.overBudgetCount} projeto(s) em déficit
+              </strong>
             </p>
           </CardContent>
         </Card>
@@ -363,17 +355,24 @@ export function PortfolioView() {
         </div>
       </div>
 
-      {/* Table or Grid View */}
+      {/* Table / Grid / Clean Empty State */}
       {filtered.length === 0 ? (
         <Card>
-          <CardContent className="flex flex-col items-center justify-center py-14 text-center">
-            <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              Nenhum projeto encontrado com os filtros atuais.
+          <CardContent className="flex flex-col items-center justify-center px-6 py-16 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500">
+              <FolderPlus className="h-5 w-5" />
+            </div>
+            <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {projects.length === 0
+                ? "Nenhum projeto cadastrado ainda"
+                : "Nenhum projeto encontrado com os filtros atuais"}
+            </h3>
+            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+              {projects.length === 0
+                ? "Crie seu primeiro projeto de construção para importar a planilha MBT e comparar cotações de fornecedores."
+                : "Limpe a busca ou altere o filtro de status para visualizar outros projetos."}
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Ajuste o filtro ou crie um novo projeto para começar.
-            </p>
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <Button
                 variant="primary"
                 size="sm"
@@ -404,7 +403,7 @@ export function PortfolioView() {
                   <th className="px-3 py-3">Revisão</th>
                   <th className="px-3 py-3 text-right">Material Budget</th>
                   <th className="px-3 py-3 text-right">Equip. / Fuel</th>
-                  <th className="px-3 py-3">Status de Conferência</th>
+                  <th className="px-3 py-3">Saúde do Material Check</th>
                   <th className="px-3 py-3 text-right">Melhor Cotação</th>
                   <th className="px-3 py-3 text-right">Saldo ($ / %)</th>
                   <th className="px-4 py-3 text-right">Ação</th>
@@ -453,30 +452,28 @@ export function PortfolioView() {
                       </td>
 
                       <td className="px-3 py-3.5">
-                        <div className="w-40 space-y-1">
-                          <div className="flex items-center justify-between text-[11px] tabular-nums">
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              {analytics.itemsWithBothQty} de {analytics.totalItems}{" "}
-                              itens
-                            </span>
-                            <span className="text-slate-500 dark:text-slate-400">
-                              {analytics.itemsWithBothQtyPercent}%
-                            </span>
+                        {analytics.totalItems === 0 ? (
+                          <Link
+                            href={`/project?id=${project.id}&tab=materials&import=1`}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F766E] hover:underline dark:text-teal-400"
+                          >
+                            <FileSpreadsheet className="h-3.5 w-3.5" />
+                            Importar planilha MBT →
+                          </Link>
+                        ) : (
+                          <div className="w-48 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] tabular-nums">
+                              <span className="font-medium text-slate-700 dark:text-slate-200">
+                                {analytics.itemsWithBothQty}/{analytics.totalItems}{" "}
+                                conferidos
+                              </span>
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {analytics.itemsWithBothQtyPercent}%
+                              </span>
+                            </div>
+                            <ProjectHealthBar analytics={analytics} size="sm" />
                           </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                            <div
-                              className="h-full rounded-full bg-[#0F766E] dark:bg-teal-500 transition-all"
-                              style={{
-                                width: `${analytics.itemsWithBothQtyPercent}%`,
-                              }}
-                            />
-                          </div>
-                          {analytics.alertsCount > 0 && (
-                            <p className="text-[10px] font-medium text-amber-700 dark:text-amber-400 tabular-nums">
-                              {analytics.alertsCount} alerta(s) pendente(s)
-                            </p>
-                          )}
-                        </div>
+                        )}
                       </td>
 
                       <td className="px-3 py-3.5 text-right tabular-nums">
@@ -494,9 +491,12 @@ export function PortfolioView() {
                             </div>
                           </div>
                         ) : (
-                          <span className="text-slate-400 dark:text-slate-500">
-                            Sem cotação completa
-                          </span>
+                          <Link
+                            href={`/project?id=${project.id}&tab=vendors`}
+                            className="text-[11px] font-medium text-[#0F766E] hover:underline dark:text-teal-400"
+                          >
+                            Adicionar cotações →
+                          </Link>
                         )}
                       </td>
 
@@ -511,6 +511,7 @@ export function PortfolioView() {
                                   : "text-rose-700 dark:text-rose-400"
                               )}
                             >
+                              {analytics.balanceVsBudget > 0 ? "+" : ""}
                               {formatCurrency(analytics.balanceVsBudget)}
                             </div>
                             <div
@@ -558,7 +559,7 @@ export function PortfolioView() {
                 key={project.id}
                 className="flex flex-col justify-between transition-colors hover:border-slate-300 dark:hover:border-slate-700"
               >
-                <CardContent className="p-4 space-y-3.5">
+                <CardContent className="p-5 space-y-4">
                   <div>
                     <div className="flex items-center gap-2">
                       <Badge variant="default" className="font-mono text-[10px]">
@@ -581,7 +582,7 @@ export function PortfolioView() {
 
                   <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60 tabular-nums">
                     <div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Material Budget
                       </span>
                       <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
@@ -589,15 +590,15 @@ export function PortfolioView() {
                       </p>
                     </div>
                     <div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Equipment / Fuel
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Equip. / Fuel
                       </span>
                       <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
                         {formatCurrency(analytics.equipmentFuelBudget)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Melhor Cotação
                       </span>
                       <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
@@ -607,7 +608,7 @@ export function PortfolioView() {
                       </p>
                     </div>
                     <div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Saldo ($ / %)
                       </span>
                       <p
@@ -621,28 +622,24 @@ export function PortfolioView() {
                         )}
                       >
                         {analytics.balanceVsBudget !== null
-                          ? `${formatCurrency(analytics.balanceVsBudget)} (${formatPercent(analytics.balanceVsBudgetPercent)})`
+                          ? `${analytics.balanceVsBudget > 0 ? "+" : ""}${formatCurrency(analytics.balanceVsBudget)} (${formatPercent(analytics.balanceVsBudgetPercent)})`
                           : "—"}
                       </p>
                     </div>
                   </div>
 
-                  <div className="space-y-1">
+                  {/* Segmented Project Health Bar */}
+                  <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] tabular-nums">
                       <span className="text-slate-600 dark:text-slate-400">
-                        Conferência: {analytics.itemsWithBothQty} de{" "}
-                        {analytics.totalItems} com ambas qty
+                        Saúde: {analytics.itemsWithBothQty}/{analytics.totalItems}{" "}
+                        com ambas qty
                       </span>
                       <span className="font-semibold text-slate-900 dark:text-slate-100">
                         {analytics.itemsWithBothQtyPercent}%
                       </span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div
-                        className="h-full rounded-full bg-[#0F766E] dark:bg-teal-500"
-                        style={{ width: `${analytics.itemsWithBothQtyPercent}%` }}
-                      />
-                    </div>
+                    <ProjectHealthBar analytics={analytics} size="sm" />
                   </div>
 
                   <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">

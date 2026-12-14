@@ -1,0 +1,313 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Material Control Hub
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: projects
+// Document ID: {projectId} (auto-generated or client-specified)
+// Fields:
+//   - name: string (required, 1..200 chars) - Project display name
+//   - revision: string (required, 0..60 chars) - Revision label/number
+//   - materialBudget: number (required, >= 0) - Material budget amount
+//   - equipmentFuelBudget: number (required, >= 0) - Equipment & fuel budget amount
+//   - ownerId: string (required, == request.auth.uid on create, IMMUTABLE on update)
+//   - selectedQuoteItemIds: list (required, max 1000 string entries) - Selected material IDs
+//   - status: string (required, enum: 'active' | 'review' | 'awarded' | 'archived')
+//   - createdAt: timestamp | string (optional, 1..64 chars if string, IMMUTABLE on update)
+//   - updatedAt: timestamp | string (optional, 1..64 chars if string)
+//
+// Subcollection: projects/{projectId}/materials
+// Document ID: {materialId}
+// Parent Requirement: projects/{projectId} must exist and belong to request.auth.uid
+// Fields:
+//   - category: string (required, 1..80 chars) - Material category
+//   - material: string (required, 0..200 chars) - Material name/description
+//   - finish: string (required, 0..120 chars) - Finish/grade specification
+//   - unit: string (required, 0..40 chars) - Unit of measure
+//   - mbtQty: number | null (required key, >= 0 when non-null) - MBT quantity
+//   - finalQty: number | null (required key, >= 0 when non-null) - Final quantity
+//   - sortOrder: number (required, finite number) - Display sort order
+//   - createdAt: timestamp | string (optional, 1..64 chars if string, IMMUTABLE on update)
+//   - updatedAt: timestamp | string (optional, 1..64 chars if string)
+//
+// Subcollection: projects/{projectId}/vendors
+// Document ID: {vendorId}
+// Parent Requirement: projects/{projectId} must exist and belong to request.auth.uid
+// Fields:
+//   - name: string (required, 1..120 chars) - Vendor display name
+//   - quoteDate: string (required, 0..30 chars) - Quote date string
+//   - freight: number (required, >= 0) - Freight cost
+//   - prices: map (required, max 1000 entries, materialId -> unit price number >= 0 or null)
+//   - createdAt: timestamp | string (optional, 1..64 chars if string, IMMUTABLE on update)
+//   - updatedAt: timestamp | string (optional, 1..64 chars if string)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user matches a specific user ID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the authenticated user owns the existing document via ownerId
+    function isDocOwner() {
+      return isOwner(resource.data.ownerId);
+    }
+
+    // Verify ownerId matches authenticated user on create
+    function uidUnchanged() {
+      return 'ownerId' in request.resource.data &&
+             request.resource.data.ownerId is string &&
+             request.resource.data.ownerId.size() >= 1 &&
+             request.resource.data.ownerId.size() <= 128 &&
+             request.resource.data.ownerId == request.auth.uid;
+    }
+
+    // Ensure ownerId is not modified on update
+    function uidNotModified() {
+      return 'ownerId' in request.resource.data &&
+             request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    // Verify parent project currently exists and is owned by the authenticated user
+    // Used on read and delete (supports cascading batch deletes of project + subcollections)
+    function isExistingProjectOwner(projectId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/projects/$(projectId)) &&
+             get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // Verify parent project exists after the write (or batch) and is owned by the authenticated user
+    // Used on create and update (supports atomic batch creation of project + initial subcollections)
+    function isProjectOwnerAfter(projectId) {
+      return isAuthenticated() &&
+             existsAfter(/databases/$(database)/documents/projects/$(projectId)) &&
+             getAfter(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validate required fields exist on the incoming document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the incoming document contains only allow-listed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not been added, removed, or modified
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and inclusive length bounds
+    function validStringLength(data, field, minLen, maxLen) {
+      return field in data &&
+             data[field] is string &&
+             data[field].size() >= minLen &&
+             data[field].size() <= maxLen;
+    }
+
+    // Validate finite number (int or float within safe bounds to prevent NaN/Infinity)
+    function isFiniteNumber(val) {
+      return (val is int || val is float) &&
+             val >= -1000000000000000 &&
+             val <= 1000000000000000;
+    }
+
+    // Validate non-negative finite number
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) &&
+             val >= 0 &&
+             val <= 1000000000000000;
+    }
+
+    // Validate nullable non-negative finite number
+    function isNullableNonNegativeNumber(val) {
+      return val == null || isNonNegativeNumber(val);
+    }
+
+    // Validate optional timestamp or bounded ISO/date string
+    function isOptionalTimestampOrString(data, field) {
+      return !(field in data) ||
+             data[field] is timestamp ||
+             (data[field] is string && data[field].size() >= 1 && data[field].size() <= 64);
+    }
+
+    // Validate list type, size limit, and spot-check element type when non-empty
+    function isValidIdList(listVal, maxSize) {
+      return listVal is list &&
+             listVal.size() <= maxSize &&
+             (listVal.size() == 0 ||
+              (listVal[0] is string && listVal[0].size() >= 1 && listVal[0].size() <= 128));
+    }
+
+    // Validate vendor prices map: map with at most maxKeys entries and valid spot-checked entry
+    function isValidPricesMap(pricesVal, maxKeys) {
+      return pricesVal is map &&
+             pricesVal.size() <= maxKeys &&
+             (pricesVal.size() == 0 ||
+              (pricesVal.keys()[0] is string &&
+               pricesVal.keys()[0].size() >= 1 &&
+               pricesVal.keys()[0].size() <= 128 &&
+               isNullableNonNegativeNumber(pricesVal[pricesVal.keys()[0]])));
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidProject(data) {
+      let allowedFields = [
+        'name',
+        'revision',
+        'materialBudget',
+        'equipmentFuelBudget',
+        'ownerId',
+        'selectedQuoteItemIds',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'name',
+        'revision',
+        'materialBudget',
+        'equipmentFuelBudget',
+        'ownerId',
+        'selectedQuoteItemIds',
+        'status'
+      ];
+      let validStatuses = ['active', 'review', 'awarded', 'archived'];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             validStringLength(data, 'name', 1, 200) &&
+             validStringLength(data, 'revision', 0, 60) &&
+             isNonNegativeNumber(data.materialBudget) &&
+             isNonNegativeNumber(data.equipmentFuelBudget) &&
+             validStringLength(data, 'ownerId', 1, 128) &&
+             isValidIdList(data.selectedQuoteItemIds, 1000) &&
+             data.status is string &&
+             data.status in validStatuses &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt');
+    }
+
+    function isValidMaterial(data) {
+      let allowedFields = [
+        'category',
+        'material',
+        'finish',
+        'unit',
+        'mbtQty',
+        'finalQty',
+        'sortOrder',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'category',
+        'material',
+        'finish',
+        'unit',
+        'mbtQty',
+        'finalQty',
+        'sortOrder'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             validStringLength(data, 'category', 1, 80) &&
+             validStringLength(data, 'material', 0, 200) &&
+             validStringLength(data, 'finish', 0, 120) &&
+             validStringLength(data, 'unit', 0, 40) &&
+             isNullableNonNegativeNumber(data.mbtQty) &&
+             isNullableNonNegativeNumber(data.finalQty) &&
+             isFiniteNumber(data.sortOrder) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt');
+    }
+
+    function isValidVendor(data) {
+      let allowedFields = [
+        'name',
+        'quoteDate',
+        'freight',
+        'prices',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'name',
+        'quoteDate',
+        'freight',
+        'prices'
+      ];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             validStringLength(data, 'name', 1, 120) &&
+             validStringLength(data, 'quoteDate', 0, 30) &&
+             isNonNegativeNumber(data.freight) &&
+             isValidPricesMap(data.prices, 1000) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /projects/{projectId} {
+      allow read: if isDocOwner();
+      allow create: if isAuthenticated() &&
+                       uidUnchanged() &&
+                       isValidProject(request.resource.data);
+      allow update: if isDocOwner() &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['ownerId', 'createdAt']) &&
+                       isValidProject(request.resource.data);
+      allow delete: if isDocOwner();
+
+      match /materials/{materialId} {
+        allow read: if isExistingProjectOwner(projectId);
+        allow create: if isProjectOwnerAfter(projectId) &&
+                         isValidMaterial(request.resource.data);
+        allow update: if isProjectOwnerAfter(projectId) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidMaterial(request.resource.data);
+        allow delete: if isExistingProjectOwner(projectId);
+      }
+
+      match /vendors/{vendorId} {
+        allow read: if isExistingProjectOwner(projectId);
+        allow create: if isProjectOwnerAfter(projectId) &&
+                         isValidVendor(request.resource.data);
+        allow update: if isProjectOwnerAfter(projectId) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidVendor(request.resource.data);
+        allow delete: if isExistingProjectOwner(projectId);
+      }
+    }
+
+    // Default deny all other documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

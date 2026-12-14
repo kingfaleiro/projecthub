@@ -1,0 +1,36 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Material Control Hub",
+        "supportEmail": "gabvfaleiro@gmail.com",
+        "authorizedRedirectUris": [
+          "https://material-control-hub-1acdd.firebaseapp.com/__/auth/handler",
+          "https://material-control-hub-1acdd.web.app/__/auth/handler",
+          "http://localhost:3000"
+        ]
+      }
+    }
+  },
+  "hosting": {
+    "public": "out",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}

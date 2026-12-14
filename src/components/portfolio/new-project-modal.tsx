@@ -45,7 +45,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
       setEquipmentFuelBudget("15000");
       setStatus("active");
       onClose();
-      router.push(`/project?id=${created.id}`);
+      router.push(`/project?id=${created.id}&tab=overview`);
     } finally {
       setSubmitting(false);
     }
@@ -60,7 +60,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-700">
+          <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
             Nome do Projeto *
           </label>
           <Input
@@ -73,7 +73,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
               Revisão do Orçamento
             </label>
             <Input
@@ -83,7 +83,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
               Localização (opcional)
             </label>
             <Input
@@ -96,7 +96,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
               Material Budget (USD)
             </label>
             <Input
@@ -109,7 +109,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
               Equipment / Fuel Budget (USD)
             </label>
             <Input
@@ -124,13 +124,13 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-700">
+          <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
             Status Inicial
           </label>
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as ProjectStatus)}
-            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-2xs focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-teal-500"
           >
             <option value="active">Em Andamento</option>
             <option value="review">Em Revisão</option>
@@ -139,7 +139,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
           </select>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>

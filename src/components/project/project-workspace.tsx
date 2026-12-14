@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ClipboardCheck,
@@ -22,13 +23,22 @@ import { MaterialCheckTable } from "./material-check-table";
 import { VendorComparisonView } from "./vendor-comparison-view";
 import { cn } from "@/lib/utils";
 
-type ProjectTab = "dashboard" | "materials" | "vendors";
+type ProjectTab = "overview" | "materials" | "vendors";
 
 export function ProjectWorkspace({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { getProject, updateProject, isLoading } = useAppStore();
   const project = getProject(projectId);
 
-  const [activeTab, setActiveTab] = useState<ProjectTab>("dashboard");
+  const rawTab = searchParams.get("tab");
+  const activeTab: ProjectTab =
+    rawTab === "materials" || rawTab === "vendors" ? rawTab : "overview";
+
+  const setActiveTab = (tab: ProjectTab) => {
+    router.replace(`/project?id=${projectId}&tab=${tab}`);
+  };
+
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const analytics = useMemo(
@@ -70,7 +80,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-slate-400">
         Carregando projeto...
       </div>
     );
@@ -79,15 +89,15 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   if (!project || !analytics) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-        <p className="text-base font-semibold text-slate-900">
+        <p className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Projeto não encontrado
         </p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           O projeto pode ter sido removido ou o endereço está incorreto.
         </p>
         <Link href="/">
           <Button variant="outline" size="sm">
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-3.5 w-3.5" />
             Voltar ao Portfólio
           </Button>
         </Link>
@@ -96,106 +106,101 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 md:flex-row md:items-end md:justify-between">
-        <div className="space-y-1.5">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Voltar ao Portfólio de Projetos
-          </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+    <div className="space-y-5">
+      {/* Compact Executive Header */}
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-slate-800 md:flex-row md:items-center md:justify-between">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
               {project.name}
             </h1>
-            <Badge variant="default" className="font-mono text-xs">
+            <Badge variant="default" className="font-mono text-[11px]">
               {project.revision}
             </Badge>
             <ProjectStatusBadge status={project.status} />
           </div>
           {project.location && (
-            <p className="text-xs text-slate-500">{project.location}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {project.location}
+            </p>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Inline Tab Switcher (synced with Sidebar) */}
+          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+            <button
+              type="button"
+              onClick={() => setActiveTab("overview")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                activeTab === "overview"
+                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              )}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              Overview
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("materials")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                activeTab === "materials"
+                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              )}
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              Material Check
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                  activeTab === "materials"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                )}
+              >
+                {analytics.totalItems}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("vendors")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                activeTab === "vendors"
+                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              )}
+            >
+              <Scale className="h-3.5 w-3.5" />
+              Vendor Comparison
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                  activeTab === "vendors"
+                    ? "bg-white/20 text-white"
+                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                )}
+              >
+                {project.vendors.length}
+              </span>
+            </button>
+          </div>
+
           <Button variant="outline" size="sm" onClick={openSettings}>
-            <Settings2 className="h-4 w-4" />
-            Editar Orçamento / Dados
+            <Settings2 className="h-3.5 w-3.5" />
+            Orçamento
           </Button>
         </div>
       </div>
 
-      {/* Tabs Navigation */}
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-2xs w-fit">
-        <button
-          type="button"
-          onClick={() => setActiveTab("dashboard")}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all cursor-pointer",
-            activeTab === "dashboard"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-          )}
-        >
-          <LayoutDashboard className="h-3.5 w-3.5" />
-          Dashboard
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("materials")}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all cursor-pointer",
-            activeTab === "materials"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-          )}
-        >
-          <ClipboardCheck className="h-3.5 w-3.5" />
-          Material Check
-          <span
-            className={cn(
-              "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
-              activeTab === "materials"
-                ? "bg-white/20 text-white"
-                : "bg-slate-100 text-slate-700"
-            )}
-          >
-            {analytics.totalItems}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("vendors")}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-all cursor-pointer",
-            activeTab === "vendors"
-              ? "bg-slate-900 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-          )}
-        >
-          <Scale className="h-3.5 w-3.5" />
-          Vendor Comparison
-          <span
-            className={cn(
-              "rounded-full px-1.5 py-0.5 text-[10px] tabular-nums",
-              activeTab === "vendors"
-                ? "bg-white/20 text-white"
-                : "bg-slate-100 text-slate-700"
-            )}
-          >
-            {project.vendors.length}
-          </span>
-        </button>
-      </div>
-
       {/* Tab Body */}
-      {activeTab === "dashboard" && (
+      {activeTab === "overview" && (
         <ProjectDashboard
           project={project}
           analytics={analytics}
@@ -216,7 +221,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
       >
         <form onSubmit={handleSaveSettings} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
               Nome do Projeto
             </label>
             <Input
@@ -227,7 +232,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Revisão MBT
               </label>
               <Input
@@ -236,7 +241,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Localização
               </label>
               <Input
@@ -247,7 +252,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Material Budget (USD)
               </label>
               <Input
@@ -260,7 +265,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">
+              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Equipment / Fuel Budget (USD)
               </label>
               <Input
@@ -274,11 +279,13 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700">Status</label>
+            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              Status
+            </label>
             <select
               value={editStatus}
               onChange={(e) => setEditStatus(e.target.value as ProjectStatus)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900"
+              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
             >
               <option value="active">Em Andamento</option>
               <option value="review">Em Revisão</option>
@@ -286,7 +293,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               <option value="archived">Arquivado</option>
             </select>
           </div>
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
             <Button
               type="button"
               variant="outline"

@@ -10,14 +10,14 @@ export function CheckStatusBadge({ status }: { status: CheckStatus }) {
       return <Badge variant="info">Under</Badge>;
     case "Over":
       return <Badge variant="danger">Over</Badge>;
-    case "No final qty":
-      return <Badge variant="warning">No final qty</Badge>;
-    case "No MBT qty":
-      return <Badge variant="purple">No MBT qty</Badge>;
     case "Check units":
-      return <Badge variant="pink">Check units</Badge>;
+      return <Badge variant="warning">Check units</Badge>;
     case "Add unit":
-      return <Badge variant="danger">Add unit</Badge>;
+      return <Badge variant="warning">Add unit</Badge>;
+    case "No final qty":
+      return <Badge variant="default">No final qty</Badge>;
+    case "No MBT qty":
+      return <Badge variant="default">No MBT qty</Badge>;
   }
 }
 

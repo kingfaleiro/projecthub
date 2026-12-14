@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AppProvider } from "@/lib/store";
-import { TopNav } from "@/components/layout/top-nav";
+import { ThemeProvider } from "@/components/layout/theme-provider";
+import { AppShell } from "@/components/layout/app-shell";
 
 export const metadata: Metadata = {
   title: "Material Control Hub — Controle Financeiro de Materiais e Cotações",
@@ -15,14 +16,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
-      <body className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
-        <AppProvider>
-          <TopNav />
-          <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8">
-            {children}
-          </main>
-        </AppProvider>
+    <html lang="pt-BR" suppressHydrationWarning>
+      <body className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 antialiased dark:bg-[#0B0F17] dark:text-slate-100">
+        <ThemeProvider>
+          <AppProvider>
+            <AppShell>{children}</AppShell>
+          </AppProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

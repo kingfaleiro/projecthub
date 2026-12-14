@@ -83,7 +83,7 @@ export function ExcelImportModal({
       <div className="space-y-5">
         {/* Import Mode Selector */}
         <div className="space-y-2">
-          <label className="text-xs font-semibold text-slate-700">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
             Modo de Importação
           </label>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -111,16 +111,16 @@ export function ExcelImportModal({
                 type="button"
                 onClick={() => setMode(opt.id)}
                 className={cn(
-                  "rounded-xl border p-3 text-left transition-all cursor-pointer",
+                  "rounded-lg border p-3 text-left transition-all cursor-pointer",
                   mode === opt.id
-                    ? "border-blue-600 bg-blue-50/50 ring-1 ring-blue-600"
-                    : "border-slate-200 hover:border-slate-300"
+                    ? "border-[#0F766E] bg-teal-50/50 ring-1 ring-[#0F766E] dark:border-teal-500 dark:bg-teal-500/15 dark:ring-teal-500"
+                    : "border-slate-200 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700"
                 )}
               >
-                <div className="text-xs font-semibold text-slate-900">
+                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                   {opt.title}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {opt.desc}
                 </div>
               </button>
@@ -129,16 +129,16 @@ export function ExcelImportModal({
         </div>
 
         {/* Upload Zone */}
-        <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
-          <FileSpreadsheet className="h-8 w-8 text-blue-600" />
-          <p className="mt-2 text-sm font-medium text-slate-800">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-950/60">
+          <FileSpreadsheet className="h-8 w-8 text-[#0F766E] dark:text-teal-400" />
+          <p className="mt-2 text-sm font-medium text-slate-800 dark:text-slate-200">
             {fileName ? fileName : "Selecione um arquivo .xlsx, .xls ou .csv"}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Colunas suportadas: Category, Material, Finish, Unit, MBT Qty, Final Qty (ou Qty)
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-slate-800">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#0F766E] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#115E59] dark:bg-teal-600 dark:hover:bg-teal-500">
               <Upload className="h-3.5 w-3.5" />
               {loading ? "Processando..." : "Escolher Arquivo"}
               <input
@@ -161,7 +161,7 @@ export function ExcelImportModal({
         </div>
 
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400">
             {error}
           </div>
         )}
@@ -169,24 +169,24 @@ export function ExcelImportModal({
         {/* Preview */}
         {rows.length > 0 && previewSummary && (
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-800">
+            <div className="flex items-center justify-between text-xs tabular-nums">
+              <span className="font-semibold text-slate-800 dark:text-slate-200">
                 Pré-visualização ({rows.length} itens normalizados)
               </span>
-              <span className="text-slate-500">
-                <strong className="text-emerald-700">
+              <span className="text-slate-500 dark:text-slate-400">
+                <strong className="text-emerald-700 dark:text-emerald-400">
                   +{previewSummary.addedCount} novos
                 </strong>{" "}
                 •{" "}
-                <strong className="text-blue-700">
+                <strong className="text-[#0F766E] dark:text-teal-400">
                   {previewSummary.updatedCount} atualizados
                 </strong>
               </span>
             </div>
 
-            <div className="max-h-56 overflow-auto rounded-xl border border-slate-200">
+            <div className="max-h-56 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
               <table className="w-full border-collapse text-left text-xs">
-                <thead className="sticky top-0 bg-slate-50 text-[10px] font-semibold uppercase text-slate-500">
+                <thead className="sticky top-0 bg-slate-50 text-[10px] font-semibold uppercase text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                   <tr>
                     <th className="px-3 py-2">Category</th>
                     <th className="px-3 py-2">Material</th>
@@ -196,21 +196,25 @@ export function ExcelImportModal({
                     <th className="px-3 py-2 text-right">Final Qty</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {rows.slice(0, 50).map((row, idx) => (
                     <tr key={idx}>
-                      <td className="px-3 py-1.5 text-slate-600">{row.category}</td>
-                      <td className="px-3 py-1.5 font-medium text-slate-900">
+                      <td className="px-3 py-1.5 text-slate-600 dark:text-slate-400">
+                        {row.category}
+                      </td>
+                      <td className="px-3 py-1.5 font-medium text-slate-900 dark:text-slate-100">
                         {row.material}
                       </td>
-                      <td className="px-3 py-1.5 text-slate-600">{row.finish}</td>
-                      <td className="px-3 py-1.5 font-mono text-slate-700">
+                      <td className="px-3 py-1.5 text-slate-600 dark:text-slate-400">
+                        {row.finish}
+                      </td>
+                      <td className="px-3 py-1.5 font-mono text-slate-700 dark:text-slate-300">
                         {row.unit || "—"}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
                         {formatNumber(row.mbtQty)}
                       </td>
-                      <td className="px-3 py-1.5 text-right tabular-nums">
+                      <td className="px-3 py-1.5 text-right tabular-nums text-slate-700 dark:text-slate-300">
                         {formatNumber(row.finalQty)}
                       </td>
                     </tr>
@@ -221,7 +225,7 @@ export function ExcelImportModal({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>

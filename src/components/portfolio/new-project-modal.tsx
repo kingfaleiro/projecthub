@@ -130,7 +130,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as ProjectStatus)}
-            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-teal-500"
+            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:focus:border-[#3B82F6]"
           >
             <option value="active">Em Andamento</option>
             <option value="review">Em Revisão</option>
@@ -139,7 +139,7 @@ export function NewProjectModal({ open, onClose }: NewProjectModalProps) {
           </select>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
           <Button type="button" variant="outline" onClick={onClose}>
             Cancelar
           </Button>

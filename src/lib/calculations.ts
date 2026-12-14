@@ -166,37 +166,37 @@ export function computeProjectAnalytics(project: Project): ProjectAnalytics {
       key: "Match",
       label: "Match",
       count: statusCounts["Match"],
-      color: "#10b981",
+      color: "#34D399",
     },
     {
       key: "Under",
       label: "Under",
       count: statusCounts["Under"],
-      color: "#0f766e",
+      color: "#22D3EE",
     },
     {
       key: "Over",
       label: "Over",
       count: statusCounts["Over"],
-      color: "#f43f5e",
+      color: "#FB7185",
     },
     {
       key: "Unit review",
       label: "Unit review",
       count: unitReviewCount,
-      color: "#f59e0b",
+      color: "#FBBF24",
     },
     {
       key: "No final qty",
       label: "No final qty",
       count: statusCounts["No final qty"],
-      color: "#64748b",
+      color: "#64748B",
     },
     {
       key: "No MBT qty",
       label: "No MBT qty",
       count: statusCounts["No MBT qty"],
-      color: "#94a3b8",
+      color: "#475569",
     },
   ];
 

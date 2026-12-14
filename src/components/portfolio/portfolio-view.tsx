@@ -121,7 +121,7 @@ export function PortfolioView() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
         Carregando portfólio de projetos...
       </div>
     );
@@ -135,13 +135,13 @@ export function PortfolioView() {
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
             Visão Consolidada
           </p>
-          <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
             Portfólio de Projetos
           </h1>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-[#94A3B8]">
             Controle financeiro consolidado de orçamentos MBT, saúde de
             conferência e melhores cotações completas.
           </p>
@@ -164,15 +164,15 @@ export function PortfolioView() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 Orçamento Total
               </span>
               <Wallet className="h-4 w-4 text-slate-400 dark:text-slate-500" />
             </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
               {formatCurrency(portfolioTotals.totalBudget)}
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
               Mat: {formatCurrency(portfolioTotals.totalMaterialBudget)} • Equip:{" "}
               {formatCurrency(portfolioTotals.totalEquipmentBudget)}
             </p>
@@ -182,17 +182,17 @@ export function PortfolioView() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 Total Comprometido
               </span>
-              <DollarSign className="h-4 w-4 text-[#0F766E] dark:text-teal-400" />
+              <DollarSign className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
             </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
               {portfolioTotals.projectsWithCompleteQuote > 0
                 ? formatCurrency(portfolioTotals.totalCommitted)
                 : "—"}
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
               Menor cotação completa em{" "}
               <strong className="font-semibold text-slate-700 dark:text-slate-200">
                 {portfolioTotals.projectsWithCompleteQuote} de {projects.length}
@@ -205,7 +205,7 @@ export function PortfolioView() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 Saldo vs. Orçamento
               </span>
               {portfolioTotals.balance !== null && !isPortfolioBalancePositive ? (
@@ -228,7 +228,7 @@ export function PortfolioView() {
                 ? `${portfolioTotals.balance > 0 ? "+" : ""}${formatCurrency(portfolioTotals.balance)}`
                 : "—"}
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
               {portfolioTotals.balancePercent !== null ? (
                 <>
                   <strong
@@ -256,7 +256,7 @@ export function PortfolioView() {
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
                 Alertas Pendentes
               </span>
               {portfolioTotals.totalAlerts > 0 ? (
@@ -265,10 +265,10 @@ export function PortfolioView() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               )}
             </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
+            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
               {portfolioTotals.totalAlerts}
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
               Itens em revisão/pendentes •{" "}
               <strong
                 className={cn(
@@ -286,7 +286,7 @@ export function PortfolioView() {
       </div>
 
       {/* Filters & Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/90 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-[#1F2937] dark:bg-[#111827] md:flex-row md:items-center md:justify-between">
         <div className="flex flex-wrap items-center gap-1">
           {(
             [
@@ -305,8 +305,8 @@ export function PortfolioView() {
               className={cn(
                 "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 statusFilter === tab.key
-                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-slate-800 dark:hover:text-slate-100"
               )}
             >
               {tab.label}
@@ -324,7 +324,7 @@ export function PortfolioView() {
               className="h-8 pl-8 text-xs"
             />
           </div>
-          <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-800">
+          <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-[#1F2937]">
             <button
               type="button"
               onClick={() => setViewMode("table")}
@@ -332,7 +332,7 @@ export function PortfolioView() {
               className={cn(
                 "rounded-md p-1.5 transition-colors cursor-pointer",
                 viewMode === "table"
-                  ? "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                  ? "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-[#F8FAFC]"
                   : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
               )}
             >
@@ -345,7 +345,7 @@ export function PortfolioView() {
               className={cn(
                 "rounded-md p-1.5 transition-colors cursor-pointer",
                 viewMode === "grid"
-                  ? "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+                  ? "bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-[#F8FAFC]"
                   : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
               )}
             >
@@ -359,15 +359,15 @@ export function PortfolioView() {
       {filtered.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-500">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-500">
               <FolderPlus className="h-5 w-5" />
             </div>
-            <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
               {projects.length === 0
                 ? "Nenhum projeto cadastrado ainda"
                 : "Nenhum projeto encontrado com os filtros atuais"}
             </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-[#94A3B8]">
               {projects.length === 0
                 ? "Crie seu primeiro projeto de construção para importar a planilha MBT e comparar cotações de fornecedores."
                 : "Limpe a busca ou altere o filtro de status para visualizar outros projetos."}
@@ -398,7 +398,7 @@ export function PortfolioView() {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]">
                   <th className="px-4 py-3">Projeto</th>
                   <th className="px-3 py-3">Revisão</th>
                   <th className="px-3 py-3 text-right">Material Budget</th>
@@ -409,7 +409,7 @@ export function PortfolioView() {
                   <th className="px-4 py-3 text-right">Ação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
                 {filtered.map(({ project, analytics }) => {
                   const isPositive =
                     analytics.balanceVsBudget !== null &&
@@ -418,19 +418,19 @@ export function PortfolioView() {
                   return (
                     <tr
                       key={project.id}
-                      className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                      className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-[#1F2937]/60"
                     >
                       <td className="px-4 py-3.5">
                         <Link
                           href={`/project?id=${project.id}&tab=overview`}
-                          className="text-sm font-semibold text-slate-900 hover:text-[#0F766E] dark:text-slate-100 dark:hover:text-teal-400"
+                          className="text-sm font-semibold text-slate-900 hover:text-[#3B82F6] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE]"
                         >
                           {project.name}
                         </Link>
                         <div className="mt-1 flex items-center gap-2">
                           <ProjectStatusBadge status={project.status} />
                           {project.location && (
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                               {project.location}
                             </span>
                           )}
@@ -467,7 +467,7 @@ export function PortfolioView() {
                                 {analytics.itemsWithBothQty}/{analytics.totalItems}{" "}
                                 conferidos
                               </span>
-                              <span className="text-slate-500 dark:text-slate-400">
+                              <span className="text-slate-500 dark:text-[#94A3B8]">
                                 {analytics.itemsWithBothQtyPercent}%
                               </span>
                             </div>
@@ -479,12 +479,12 @@ export function PortfolioView() {
                       <td className="px-3 py-3.5 text-right tabular-nums">
                         {analytics.lowestCompleteQuote ? (
                           <div>
-                            <div className="font-semibold text-slate-900 dark:text-slate-100">
+                            <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                               {formatCurrency(
                                 analytics.lowestCompleteQuote.totalQuote
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                               {analytics.lowestCompleteQuote.name} (
                               {analytics.completeVendors.length} completa
                               {analytics.completeVendors.length > 1 ? "s" : ""})
@@ -569,46 +569,46 @@ export function PortfolioView() {
                     </div>
                     <Link
                       href={`/project?id=${project.id}&tab=overview`}
-                      className="mt-2 block text-sm font-semibold text-slate-900 hover:text-[#0F766E] dark:text-slate-100 dark:hover:text-teal-400"
+                      className="mt-2 block text-sm font-semibold text-slate-900 hover:text-[#3B82F6] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE]"
                     >
                       {project.name}
                     </Link>
                     {project.location && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
                         {project.location}
                       </p>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/60 tabular-nums">
+                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs dark:border-[#1F2937] dark:bg-[#090D16] tabular-nums">
                     <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                         Material Budget
                       </span>
-                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {formatCurrency(analytics.materialBudget)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                         Equip. / Fuel
                       </span>
-                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {formatCurrency(analytics.equipmentFuelBudget)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                         Melhor Cotação
                       </span>
-                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {analytics.lowestCompleteQuote
                           ? formatCurrency(analytics.lowestCompleteQuote.totalQuote)
                           : "Aguardando"}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
                         Saldo ($ / %)
                       </span>
                       <p
@@ -631,19 +631,19 @@ export function PortfolioView() {
                   {/* Segmented Project Health Bar */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] tabular-nums">
-                      <span className="text-slate-600 dark:text-slate-400">
+                      <span className="text-slate-600 dark:text-[#94A3B8]">
                         Saúde: {analytics.itemsWithBothQty}/{analytics.totalItems}{" "}
                         com ambas qty
                       </span>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {analytics.itemsWithBothQtyPercent}%
                       </span>
                     </div>
                     <ProjectHealthBar analytics={analytics} size="sm" />
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-[#1F2937]">
+                    <span className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
                       {analytics.alertsCount > 0
                         ? `${analytics.alertsCount} alerta(s) pendente(s)`
                         : "Sem alertas pendentes"}

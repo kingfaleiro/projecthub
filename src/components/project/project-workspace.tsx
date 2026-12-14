@@ -86,7 +86,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
         Carregando projeto...
       </div>
     );
@@ -95,10 +95,10 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   if (!project || !analytics) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-        <p className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        <p className="text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
           Projeto não encontrado
         </p>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
           O projeto pode ter sido removido ou o endereço está incorreto.
         </p>
         <Link href="/">
@@ -114,10 +114,10 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-5">
       {/* Compact Executive Header */}
-      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-slate-800 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-[#1F2937] md:flex-row md:items-center md:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
               {project.name}
             </h1>
             <Badge variant="default" className="font-mono text-[11px]">
@@ -126,7 +126,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             <ProjectStatusBadge status={project.status} />
           </div>
           {project.location && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
               {project.location}
             </p>
           )}
@@ -134,15 +134,15 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Inline Tab Switcher (synced with Sidebar) */}
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-[#1F2937] dark:bg-[#111827]">
             <button
               type="button"
               onClick={() => setActiveTab("overview")}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 activeTab === "overview"
-                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
               )}
             >
               <LayoutDashboard className="h-3.5 w-3.5" />
@@ -155,8 +155,8 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 activeTab === "materials"
-                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
               )}
             >
               <ClipboardCheck className="h-3.5 w-3.5" />
@@ -166,7 +166,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                   "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
                   activeTab === "materials"
                     ? "bg-white/20 text-white"
-                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    : "bg-slate-100 text-slate-600 dark:bg-[#1F2937] dark:text-slate-300"
                 )}
               >
                 {analytics.totalItems}
@@ -179,8 +179,8 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 activeTab === "vendors"
-                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
               )}
             >
               <Scale className="h-3.5 w-3.5" />
@@ -190,7 +190,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                   "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
                   activeTab === "vendors"
                     ? "bg-white/20 text-white"
-                    : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    : "bg-slate-100 text-slate-600 dark:bg-[#1F2937] dark:text-slate-300"
                 )}
               >
                 {project.vendors.length}
@@ -291,7 +291,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             <select
               value={editStatus}
               onChange={(e) => setEditStatus(e.target.value as ProjectStatus)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
+              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC]"
             >
               <option value="active">Em Andamento</option>
               <option value="review">Em Revisão</option>
@@ -299,7 +299,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               <option value="archived">Arquivado</option>
             </select>
           </div>
-          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
             <Button
               type="button"
               variant="outline"

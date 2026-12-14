@@ -1,13 +1,34 @@
 import type { Metadata } from "next";
+import { IBM_Plex_Mono, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/lib/store";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { AppShell } from "@/components/layout/app-shell";
 
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-jakarta",
+  display: "swap",
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-plex-mono",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Material Control Hub — Controle Financeiro de Materiais e Cotações",
+  title: "BuildCore — Material Control Hub",
   description:
-    "Plataforma corporativa para controle de orçamento MBT, conferência de quantidades e comparativo de cotações de fornecedores em múltiplos projetos de construção.",
+    "BuildCore: plataforma corporativa de controle financeiro de materiais, conferência MBT e comparativo de cotações de fornecedores para projetos de construção.",
 };
 
 export default function RootLayout({
@@ -16,8 +37,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" suppressHydrationWarning>
-      <body className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 antialiased dark:bg-[#0B0F17] dark:text-slate-100">
+    <html
+      lang="pt-BR"
+      suppressHydrationWarning
+      className={`${inter.variable} ${plusJakartaSans.variable} ${ibmPlexMono.variable}`}
+    >
+      <body className="min-h-screen bg-[#F8FAFC] font-sans text-slate-900 antialiased dark:bg-[#090D16] dark:text-[#F8FAFC]">
         <ThemeProvider>
           <AppProvider>
             <AppShell>{children}</AppShell>

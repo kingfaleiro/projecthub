@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Building2,
   CheckCircle2,
   Lock,
   Mail,
@@ -20,11 +19,16 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BuildCoreLogo } from "@/components/ui/buildcore-logo";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 
 function mapFirebaseAuthError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err);
-  if (message.includes("auth/invalid-credential") || message.includes("auth/wrong-password") || message.includes("auth/user-not-found")) {
+  if (
+    message.includes("auth/invalid-credential") ||
+    message.includes("auth/wrong-password") ||
+    message.includes("auth/user-not-found")
+  ) {
     return "E-mail ou senha incorretos. Verifique suas credenciais e tente novamente.";
   }
   if (message.includes("auth/email-already-in-use")) {
@@ -106,46 +110,36 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between bg-[#F8FAFC] px-4 py-6 dark:bg-[#0B0F17]">
-      {/* Top minimal bar with brand + theme switcher */}
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F766E] text-white">
-            <Building2 className="h-4 w-4" />
-          </div>
-          <div className="leading-tight">
-            <span className="block text-xs font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-              Material Control Hub
-            </span>
-            <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
-              Construction Finance Suite
-            </span>
-          </div>
-        </div>
+    <div className="relative flex min-h-screen flex-col justify-between bg-[#F8FAFC] px-4 py-6 dark:bg-[#090D16]">
+      {/* Subtle blueprint radial accent in dark mode */}
+      <div className="pointer-events-none fixed inset-0 hidden bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.12),_transparent_55%)] dark:block" />
 
+      {/* Top minimal bar with BuildCore brand + theme switcher */}
+      <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between">
+        <BuildCoreLogo subtitle="Material Control Hub" />
         <div className="w-56">
           <ThemeSwitcher />
         </div>
       </div>
 
       {/* Centered Corporate Auth Card */}
-      <div className="mx-auto my-8 w-full max-w-md">
+      <div className="relative z-10 mx-auto my-8 w-full max-w-md">
         <Card className="overflow-hidden">
-          <CardHeader className="space-y-1.5 border-b border-slate-100 pb-4 dark:border-slate-800">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#0F766E] dark:text-teal-400">
+          <CardHeader className="space-y-1.5 border-b border-slate-100 pb-4 dark:border-[#1F2937]">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Acesso Restrito
+              BuildCore • Acesso Corporativo
             </div>
             <CardTitle className="text-lg">
               {mode === "login"
-                ? "Entrar na sua conta"
+                ? "Entrar no BuildCore"
                 : mode === "register"
-                  ? "Criar conta corporativa"
+                  ? "Criar conta no BuildCore"
                   : "Recuperar senha"}
             </CardTitle>
             <CardDescription>
               {mode === "login"
-                ? "Faça login para acessar seus projetos, conferências MBT e cotações de fornecedores."
+                ? "Acesse seu portfólio de obras, conferências MBT e comparativos de cotações."
                 : mode === "register"
                   ? "Cadastre seu acesso com isolamento seguro por usuário no Cloud Firestore."
                   : "Informe seu e-mail corporativo para receber o link de redefinição."}
@@ -154,7 +148,7 @@ export default function LoginPage() {
 
           <CardContent className="space-y-4 pt-5">
             {!firebaseReady && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400">
                 Configuração Firebase ausente. Verifique as variáveis{" "}
                 <code className="font-mono">NEXT_PUBLIC_FIREBASE_*</code>.
               </div>
@@ -176,11 +170,11 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === "register" && (
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
                     Nome completo
                   </label>
                   <div className="relative">
-                    <UserIcon className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-slate-500" />
+                    <UserIcon className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
                     <Input
                       required
                       placeholder="Ex: Gabriel Faleiro"
@@ -193,11 +187,11 @@ export default function LoginPage() {
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
                   E-mail
                 </label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-slate-500" />
+                  <Mail className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
                   <Input
                     required
                     type="email"
@@ -213,7 +207,7 @@ export default function LoginPage() {
               {mode !== "reset" && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
                       Senha
                     </label>
                     {mode === "login" && (
@@ -224,14 +218,14 @@ export default function LoginPage() {
                           setNotice("");
                           setMode("reset");
                         }}
-                        className="text-[11px] font-medium text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
+                        className="text-[11px] font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                       >
                         Esqueci minha senha
                       </button>
                     )}
                   </div>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-slate-500" />
+                    <Lock className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
                     <Input
                       required
                       type="password"
@@ -257,7 +251,7 @@ export default function LoginPage() {
                 {loading
                   ? "Processando..."
                   : mode === "login"
-                    ? "Entrar"
+                    ? "Entrar no BuildCore"
                     : mode === "register"
                       ? "Criar conta e acessar"
                       : "Enviar link de redefinição"}
@@ -267,11 +261,11 @@ export default function LoginPage() {
             {mode !== "reset" && (
               <>
                 <div className="relative my-2 flex items-center">
-                  <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-                  <span className="mx-3 text-[11px] uppercase text-slate-400 dark:text-slate-500">
+                  <div className="flex-grow border-t border-slate-200 dark:border-[#1F2937]" />
+                  <span className="mx-3 text-[11px] uppercase text-slate-400 dark:text-[#94A3B8]">
                     ou
                   </span>
-                  <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+                  <div className="flex-grow border-t border-slate-200 dark:border-[#1F2937]" />
                 </div>
 
                 <Button
@@ -304,9 +298,9 @@ export default function LoginPage() {
               </>
             )}
 
-            <div className="border-t border-slate-100 pt-3 text-center text-xs dark:border-slate-800">
+            <div className="border-t border-slate-100 pt-3 text-center text-xs dark:border-[#1F2937]">
               {mode === "login" ? (
-                <span className="text-slate-500 dark:text-slate-400">
+                <span className="text-slate-500 dark:text-[#94A3B8]">
                   Ainda não tem conta?{" "}
                   <button
                     type="button"
@@ -315,7 +309,7 @@ export default function LoginPage() {
                       setNotice("");
                       setMode("register");
                     }}
-                    className="font-semibold text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
+                    className="font-semibold text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                   >
                     Criar conta
                   </button>
@@ -328,7 +322,7 @@ export default function LoginPage() {
                     setNotice("");
                     setMode("login");
                   }}
-                  className="font-semibold text-[#0F766E] hover:underline dark:text-teal-400 cursor-pointer"
+                  className="font-semibold text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
                 >
                   ← Voltar para o login
                 </button>
@@ -339,8 +333,8 @@ export default function LoginPage() {
       </div>
 
       {/* Footer note */}
-      <p className="text-center text-[11px] text-slate-400 dark:text-slate-500">
-        Protegido por Firebase Authentication &amp; Cloud Firestore Security Rules
+      <p className="relative z-10 text-center text-[11px] text-slate-400 dark:text-[#94A3B8]/80">
+        BuildCore • Protegido por Firebase Authentication &amp; Cloud Firestore
       </p>
     </div>
   );

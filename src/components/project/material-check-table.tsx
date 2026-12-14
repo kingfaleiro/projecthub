@@ -103,7 +103,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
   return (
     <div className="space-y-4">
       {/* Top Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900/90">
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-[#1F2937] dark:bg-[#111827]">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
@@ -121,7 +121,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-[#0F766E] focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:focus:border-teal-500"
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-[#3B82F6] focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200 dark:focus:border-[#3B82F6]"
               >
                 <option value="all">Todas Categorias</option>
                 {MATERIAL_CATEGORIES.map((cat) => (
@@ -134,7 +134,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
               <select
                 value={checkFilter}
                 onChange={(e) => setCheckFilter(e.target.value)}
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-[#0F766E] focus:outline-none dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:focus:border-teal-500"
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-[#3B82F6] focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200 dark:focus:border-[#3B82F6]"
               >
                 <option value="all">Todos Check ({evaluated.length})</option>
                 {ALL_CHECK_STATUSES.map((st) => (
@@ -167,15 +167,15 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
         </div>
 
         {/* Quick Check Filter Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 dark:border-[#1F2937]">
           <button
             type="button"
             onClick={() => setCheckFilter("all")}
             className={cn(
               "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors tabular-nums cursor-pointer",
               checkFilter === "all"
-                ? "bg-[#0F766E] text-white dark:bg-teal-600"
-                : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-800"
+                ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#94A3B8] dark:hover:bg-[#1F2937]"
             )}
           >
             Todos ({evaluated.length})
@@ -190,8 +190,8 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
               className={cn(
                 "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors tabular-nums cursor-pointer",
                 checkFilter === st
-                  ? "bg-[#0F766E] text-white dark:bg-teal-600"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-800"
+                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#94A3B8] dark:hover:bg-[#1F2937]"
               )}
             >
               {st}: {statusSummary[st]}
@@ -204,44 +204,44 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
       <Card className="overflow-hidden">
         <div className="max-h-[calc(100vh-310px)] overflow-auto">
           <table className="w-full min-w-[1180px] border-collapse text-left text-xs">
-            <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-slate-900">
-              <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                <th className="sticky left-0 top-0 z-30 min-w-[230px] border-r border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900">
+            <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-[#111827]">
+              <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:text-[#94A3B8]">
+                <th className="sticky left-0 top-0 z-30 min-w-[230px] border-r border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-[#1F2937] dark:bg-[#111827]">
                   Material
                 </th>
-                <th className="w-36 bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
+                <th className="w-36 bg-slate-50 px-3 py-2.5 dark:bg-[#111827]">
                   Category
                 </th>
-                <th className="w-36 bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
+                <th className="w-36 bg-slate-50 px-3 py-2.5 dark:bg-[#111827]">
                   Finish
                 </th>
-                <th className="w-24 bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
+                <th className="w-24 bg-slate-50 px-3 py-2.5 dark:bg-[#111827]">
                   Unit
                 </th>
-                <th className="w-28 bg-slate-50 px-3 py-2.5 text-right dark:bg-slate-900">
+                <th className="w-28 bg-slate-50 px-3 py-2.5 text-right dark:bg-[#111827]">
                   MBT Qty
                 </th>
-                <th className="w-32 bg-amber-50 px-3 py-2.5 text-right text-amber-800 dark:bg-slate-900 dark:text-amber-400">
+                <th className="w-32 bg-amber-50 px-3 py-2.5 text-right text-amber-800 dark:bg-[#111827] dark:text-amber-400">
                   Final Qty ★
                 </th>
-                <th className="w-24 bg-slate-50 px-3 py-2.5 text-right dark:bg-slate-900">
+                <th className="w-24 bg-slate-50 px-3 py-2.5 text-right dark:bg-[#111827]">
                   Difference
                 </th>
-                <th className="w-32 bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
+                <th className="w-32 bg-slate-50 px-3 py-2.5 dark:bg-[#111827]">
                   Check
                 </th>
-                <th className="min-w-[210px] bg-slate-50 px-3 py-2.5 dark:bg-slate-900">
+                <th className="min-w-[210px] bg-slate-50 px-3 py-2.5 dark:bg-[#111827]">
                   Quote Item
                 </th>
-                <th className="w-10 bg-slate-50 px-2 py-2.5 text-center dark:bg-slate-900"></th>
+                <th className="w-10 bg-slate-50 px-2 py-2.5 text-center dark:bg-[#111827]"></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
               {filtered.length === 0 ? (
                 <tr>
                   <td
                     colSpan={10}
-                    className="px-6 py-12 text-center text-sm text-slate-500 dark:text-slate-400"
+                    className="px-6 py-12 text-center text-sm text-slate-500 dark:text-[#94A3B8]"
                   >
                     Nenhum material encontrado. Clique em{" "}
                     <strong className="text-slate-800 dark:text-slate-200">
@@ -258,10 +258,10 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                 filtered.map((item) => (
                   <tr
                     key={item.id}
-                    className="group bg-white transition-colors hover:bg-slate-50 dark:bg-slate-900/90 dark:hover:bg-slate-800/50"
+                    className="group bg-white transition-colors hover:bg-slate-50 dark:bg-[#111827] dark:hover:bg-[#1F2937]/60"
                   >
                     {/* Sticky Material Column (solid bg in light & dark) */}
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-2 py-1.5 group-hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:bg-slate-800">
+                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-2 py-1.5 group-hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#111827] dark:group-hover:bg-[#182234]">
                       <input
                         type="text"
                         value={item.material}
@@ -271,7 +271,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                             material: e.target.value,
                           })
                         }
-                        className="h-7 w-full rounded border border-transparent bg-transparent px-2 text-xs font-medium text-slate-900 placeholder:text-slate-300 hover:border-slate-200 focus:border-[#0F766E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:text-slate-100 dark:placeholder:text-slate-600 dark:hover:border-slate-700 dark:focus:border-teal-500 dark:focus:bg-slate-950 dark:focus:ring-teal-500"
+                        className="h-7 w-full rounded border border-transparent bg-transparent px-2 text-xs font-medium text-slate-900 placeholder:text-slate-300 hover:border-slate-200 focus:border-[#3B82F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/25 dark:text-[#F8FAFC] dark:placeholder:text-slate-600 dark:hover:border-slate-700 dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16] dark:focus:ring-[#3B82F6]"
                       />
                     </td>
 
@@ -284,13 +284,13 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                             category: e.target.value as MaterialCategory,
                           })
                         }
-                        className="h-7 w-full rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-slate-700 hover:border-slate-200 focus:border-[#0F766E] focus:bg-white focus:outline-none dark:text-slate-300 dark:hover:border-slate-700 dark:focus:border-teal-500 dark:focus:bg-slate-950"
+                        className="h-7 w-full rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-slate-700 hover:border-slate-200 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:text-slate-300 dark:hover:border-slate-700 dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16]"
                       >
                         {MATERIAL_CATEGORIES.map((cat) => (
                           <option
                             key={cat}
                             value={cat}
-                            className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                            className="bg-white text-slate-900 dark:bg-[#111827] dark:text-[#F8FAFC]"
                           >
                             {cat}
                           </option>
@@ -309,7 +309,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                             finish: e.target.value,
                           })
                         }
-                        className="h-7 w-full rounded border border-transparent bg-transparent px-2 text-xs text-slate-600 placeholder:text-slate-300 hover:border-slate-200 focus:border-[#0F766E] focus:bg-white focus:outline-none dark:text-slate-300 dark:placeholder:text-slate-600 dark:hover:border-slate-700 dark:focus:border-teal-500 dark:focus:bg-slate-950"
+                        className="h-7 w-full rounded border border-transparent bg-transparent px-2 text-xs text-slate-600 placeholder:text-slate-300 hover:border-slate-200 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:text-slate-300 dark:placeholder:text-slate-600 dark:hover:border-slate-700 dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16]"
                       />
                     </td>
 
@@ -325,7 +325,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                           })
                         }
                         className={cn(
-                          "h-7 w-full rounded border px-2 font-mono text-xs uppercase focus:border-[#0F766E] focus:bg-white focus:outline-none dark:focus:border-teal-500 dark:focus:bg-slate-950",
+                          "h-7 w-full rounded border px-2 font-mono text-xs uppercase focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16]",
                           item.check === "Add unit" || item.check === "Check units"
                             ? "border-amber-300 bg-amber-50 text-amber-800 placeholder:text-amber-400 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300 dark:placeholder:text-amber-400/60"
                             : "border-transparent bg-transparent text-slate-700 hover:border-slate-200 dark:text-slate-300 dark:hover:border-slate-700"
@@ -346,11 +346,11 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                             mbtQty: parseNumberInput(e.target.value),
                           })
                         }
-                        className="h-7 w-full rounded border border-transparent bg-transparent px-2 text-right font-medium text-slate-700 tabular-nums placeholder:text-slate-300 hover:border-slate-200 focus:border-[#0F766E] focus:bg-white focus:outline-none dark:text-slate-300 dark:placeholder:text-slate-600 dark:hover:border-slate-700 dark:focus:border-teal-500 dark:focus:bg-slate-950"
+                        className="h-7 w-full rounded border border-transparent bg-transparent px-2 text-right font-medium text-slate-700 tabular-nums placeholder:text-slate-300 hover:border-slate-200 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:text-slate-300 dark:placeholder:text-slate-600 dark:hover:border-slate-700 dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16]"
                       />
                     </td>
 
-                    {/* Final Qty (highlighted editable column with dark:bg-amber-500/10 & dark:focus:ring-teal-500) */}
+                    {/* Final Qty (highlighted editable column with dark:bg-amber-500/10 & dark:focus:ring-[#3B82F6]) */}
                     <td className="bg-amber-50/45 px-2 py-1.5 dark:bg-amber-500/10">
                       <input
                         type="number"
@@ -363,7 +363,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                             finalQty: parseNumberInput(e.target.value),
                           })
                         }
-                        className="h-7 w-full rounded border border-amber-200/90 bg-white px-2 text-right font-semibold text-slate-900 tabular-nums placeholder:font-normal placeholder:text-slate-400 focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-teal-600/30 dark:border-amber-500/30 dark:bg-slate-950/90 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-teal-500 dark:focus:ring-teal-500"
+                        className="h-7 w-full rounded border border-amber-200/90 bg-white px-2 text-right font-semibold text-slate-900 tabular-nums placeholder:font-normal placeholder:text-slate-400 focus:border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 dark:border-amber-500/30 dark:bg-[#090D16] dark:text-[#F8FAFC] dark:placeholder:text-slate-500 dark:focus:border-[#3B82F6] dark:focus:ring-[#3B82F6]"
                       />
                     </td>
 
@@ -376,7 +376,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                           : item.difference > 0
                             ? "text-rose-700 dark:text-rose-400"
                             : item.difference < 0
-                              ? "text-[#0F766E] dark:text-teal-400"
+                              ? "text-cyan-700 dark:text-[#22D3EE]"
                               : "text-emerald-700 dark:text-emerald-400"
                       )}
                     >
@@ -390,7 +390,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
 
                     {/* Quote Item */}
                     <td className="px-3 py-1.5">
-                      <span className="block max-w-[260px] truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <span className="block max-w-[260px] truncate text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
                         {item.quoteItem || "—"}
                       </span>
                     </td>

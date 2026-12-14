@@ -3,6 +3,7 @@ import {
   User,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -13,10 +14,15 @@ import { getFirebaseAuth } from "./config";
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
-export async function loginWithEmail(email: string, password: string): Promise<User> {
+export async function loginWithEmail(
+  email: string,
+  password: string
+): Promise<User> {
   const auth = getFirebaseAuth();
   if (!auth) {
-    throw new Error("Firebase não configurado. Preencha NEXT_PUBLIC_FIREBASE_* no .env.local.");
+    throw new Error(
+      "Firebase não configurado. Preencha NEXT_PUBLIC_FIREBASE_* no .env.local."
+    );
   }
   const cred = await signInWithEmailAndPassword(auth, email, password);
   return cred.user;
@@ -29,7 +35,9 @@ export async function registerWithEmail(
 ): Promise<User> {
   const auth = getFirebaseAuth();
   if (!auth) {
-    throw new Error("Firebase não configurado. Preencha NEXT_PUBLIC_FIREBASE_* no .env.local.");
+    throw new Error(
+      "Firebase não configurado. Preencha NEXT_PUBLIC_FIREBASE_* no .env.local."
+    );
   }
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   if (name.trim()) {
@@ -41,10 +49,20 @@ export async function registerWithEmail(
 export async function loginWithGoogle(): Promise<User> {
   const auth = getFirebaseAuth();
   if (!auth) {
-    throw new Error("Firebase não configurado. Preencha NEXT_PUBLIC_FIREBASE_* no .env.local.");
+    throw new Error(
+      "Firebase não configurado. Preencha NEXT_PUBLIC_FIREBASE_* no .env.local."
+    );
   }
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
+}
+
+export async function resetPasswordEmail(email: string): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (!auth) {
+    throw new Error("Firebase não configurado.");
+  }
+  await sendPasswordResetEmail(auth, email);
 }
 
 export async function logoutFirebase(): Promise<void> {
@@ -53,7 +71,9 @@ export async function logoutFirebase(): Promise<void> {
   await signOut(auth);
 }
 
-export function subscribeToAuth(callback: (user: User | null) => void): () => void {
+export function subscribeToAuth(
+  callback: (user: User | null) => void
+): () => void {
   const auth = getFirebaseAuth();
   if (!auth) {
     callback(null);

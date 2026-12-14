@@ -29,6 +29,7 @@ import {
   loginWithGoogle,
   logoutFirebase,
   registerWithEmail,
+  resetPasswordEmail,
   subscribeToAuth,
   updateMaterialFields,
   updateProjectDoc,
@@ -51,6 +52,8 @@ export interface CreateProjectInput {
 interface AppContextValue {
   projects: Project[];
   isLoading: boolean;
+  authResolved: boolean;
+  isAuthenticated: boolean;
   firebaseReady: boolean;
   isDemoMode: boolean;
   syncError: string | null;
@@ -108,6 +111,7 @@ interface AppContextValue {
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (name: string, email: string, password: string) => Promise<void>;
   signInGoogle: () => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
 }
 
@@ -135,23 +139,27 @@ function loadDemoProjects(): Project[] {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const firebaseReady = isFirebaseConfigured();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [projects, setProjects] = useState<Project[]>(SEED_PROJECTS);
+  const [authResolved, setAuthResolved] = useState(!firebaseReady);
+  const [projects, setProjects] = useState<Project[]>([]);
   const projectsRef = useRef<Project[]>(projects);
   projectsRef.current = projects;
   const [isLoading, setIsLoading] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const isDemoMode = !firebaseReady || !firebaseUser;
+  const isAuthenticated = Boolean(firebaseUser);
+  const isDemoMode = !firebaseReady;
 
   useEffect(() => {
     if (!firebaseReady) {
       setProjects(loadDemoProjects());
+      setAuthResolved(true);
       setIsLoading(false);
       return;
     }
 
     const unsubscribe = subscribeToAuth(async (user) => {
       setFirebaseUser(user);
+      setAuthResolved(true);
       setSyncError(null);
       if (user) {
         setIsLoading(true);
@@ -170,7 +178,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setIsLoading(false);
         }
       } else {
-        setProjects(loadDemoProjects());
+        setProjects([]);
         setIsLoading(false);
       }
     });
@@ -178,7 +186,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => unsubscribe();
   }, [firebaseReady]);
 
-  // Persist locally when in Demo mode
+  // Persist locally only when Firebase is not configured
   useEffect(() => {
     if (!isLoading && isDemoMode && typeof window !== "undefined") {
       try {
@@ -198,8 +206,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isDemo: false,
       };
     }
-    return DEMO_USER;
-  }, [firebaseUser]);
+    return isDemoMode ? DEMO_USER : null;
+  }, [firebaseUser, isDemoMode]);
 
   const getProject = useCallback(
     (id: string) => projects.find((p) => p.id === id),
@@ -608,13 +616,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await loginWithGoogle();
   }, []);
 
+  const sendPasswordReset = useCallback(async (email: string) => {
+    await resetPasswordEmail(email);
+  }, []);
+
   const signOutUser = useCallback(async () => {
     await logoutFirebase();
+    setProjects([]);
   }, []);
 
   const value: AppContextValue = {
     projects,
     isLoading,
+    authResolved,
+    isAuthenticated,
     firebaseReady,
     isDemoMode,
     syncError,
@@ -637,6 +652,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     signInEmail,
     signUpEmail,
     signInGoogle,
+    sendPasswordReset,
     signOutUser,
   };
 

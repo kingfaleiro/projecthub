@@ -10,14 +10,12 @@ import {
   Database,
   FolderKanban,
   LayoutDashboard,
-  LogIn,
+  Loader2,
   LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  RotateCcw,
   Scale,
-  ShieldCheck,
   X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -28,15 +26,38 @@ import { cn } from "@/lib/utils";
 
 const SIDEBAR_KEY = "mch:sidebar-collapsed";
 
+function AuthLoadingSplash({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F8FAFC] px-4 text-slate-900 dark:bg-[#0B0F17] dark:text-slate-100">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F766E] text-white">
+        <Building2 className="h-5 w-5" />
+      </div>
+      <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F766E] dark:text-teal-400" />
+        <span>{label}</span>
+      </div>
+    </div>
+  );
+}
+
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { projects, isDemoMode, firebaseReady, user, resetDemoData, signOutUser } =
-    useAppStore();
+  const {
+    projects,
+    authResolved,
+    isAuthenticated,
+    firebaseReady,
+    user,
+    signOutUser,
+  } = useAppStore();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const isLoginRoute = pathname === "/login";
+  const requiresLogin = firebaseReady && !isAuthenticated;
 
   useEffect(() => {
     try {
@@ -46,6 +67,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       // ignore
     }
   }, []);
+
+  // Enforce mandatory authentication redirects
+  useEffect(() => {
+    if (!authResolved || !firebaseReady) return;
+    if (!isAuthenticated && !isLoginRoute) {
+      router.replace("/login");
+    } else if (isAuthenticated && isLoginRoute) {
+      router.replace("/");
+    }
+  }, [authResolved, firebaseReady, isAuthenticated, isLoginRoute, router]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -58,6 +89,29 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       return next;
     });
   };
+
+  const handleSignOut = async () => {
+    await signOutUser();
+    router.replace("/login");
+  };
+
+  // Block any render until Firebase auth session state resolves
+  if (!authResolved) {
+    return <AuthLoadingSplash label="Verificando sessão..." />;
+  }
+
+  // Mandatory login gate: never render sidebar or protected pages when unauthenticated
+  if (requiresLogin) {
+    if (!isLoginRoute) {
+      return <AuthLoadingSplash label="Redirecionando para o login..." />;
+    }
+    return <>{children}</>;
+  }
+
+  // Already logged in on /login -> redirecting to /
+  if (isLoginRoute && isAuthenticated) {
+    return <AuthLoadingSplash label="Abrindo Material Control Hub..." />;
+  }
 
   const urlProjectId = pathname === "/project" ? searchParams.get("id") : null;
   const activeTab =
@@ -92,18 +146,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     const isCompact = !isMobile && collapsed;
 
     return (
-      <div className="flex h-full flex-col bg-white dark:bg-[#0F1623] border-r border-slate-200 dark:border-slate-800">
+      <div className="flex h-full flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0F1623]">
         {/* Brand + Collapse Toggle */}
         <div
           className={cn(
-            "flex h-14 items-center border-b border-slate-200 dark:border-slate-800 px-3",
+            "flex h-14 items-center border-b border-slate-200 px-3 dark:border-slate-800",
             isCompact ? "justify-center" : "justify-between"
           )}
         >
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2.5 min-w-0"
+            className="flex min-w-0 items-center gap-2.5"
           >
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0F766E] text-white">
               <Building2 className="h-4 w-4" />
@@ -187,7 +241,6 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Navigation Links */}
         <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-          {/* Workspace Section */}
           <div className="space-y-1">
             {!isCompact && (
               <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -207,11 +260,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               )}
             >
               <FolderKanban className="h-4 w-4 shrink-0" />
-              {!isCompact && <span className="truncate">Portfólio de Projetos</span>}
+              {!isCompact && (
+                <span className="truncate">Portfólio de Projetos</span>
+              )}
             </Link>
           </div>
 
-          {/* Active Project Tabs */}
           {activeProject && (
             <div className="space-y-1">
               {!isCompact && (
@@ -264,7 +318,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   >
                     <span className="flex items-center gap-2.5 truncate">
                       <Icon className="h-4 w-4 shrink-0" />
-                      {!isCompact && <span className="truncate">{item.label}</span>}
+                      {!isCompact && (
+                        <span className="truncate">{item.label}</span>
+                      )}
                     </span>
                     {!isCompact && item.count !== null && (
                       <span
@@ -283,33 +339,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               })}
             </div>
           )}
-
-          {/* Account & Firebase */}
-          <div className="space-y-1">
-            {!isCompact && (
-              <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                Sistema
-              </p>
-            )}
-            <Link
-              href="/login"
-              onClick={() => setMobileOpen(false)}
-              title="Acesso & Firebase"
-              className={cn(
-                "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors",
-                pathname === "/login"
-                  ? "bg-teal-50 text-[#0F766E] dark:bg-teal-500/15 dark:text-teal-400"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/80 dark:hover:text-slate-100",
-                isCompact && "justify-center px-0"
-              )}
-            >
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              {!isCompact && <span className="truncate">Acesso &amp; Firebase</span>}
-            </Link>
-          </div>
         </nav>
 
-        {/* Bottom: Theme Switcher + Account Footer */}
+        {/* Bottom: Theme Switcher + Authenticated Account Footer */}
         <div className="space-y-2.5 border-t border-slate-200 p-3 dark:border-slate-800">
           <ThemeSwitcher collapsed={isCompact} />
 
@@ -317,53 +349,33 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 dark:border-slate-800 dark:bg-slate-950/60">
               <div className="min-w-0">
                 <p className="truncate text-xs font-medium text-slate-900 dark:text-slate-100">
-                  {user?.displayName || "Modo Demo"}
+                  {user?.displayName || "Usuário"}
                 </p>
                 <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
-                  {isDemoMode
-                    ? firebaseReady
-                      ? "Offline • Demo local"
-                      : "Demo local"
-                    : user?.email}
+                  {user?.email}
                 </p>
               </div>
-              {isDemoMode ? (
-                <Link href="/login" title="Entrar com Firebase">
-                  <Button variant="ghost" size="icon" className="h-7 w-7">
-                    <LogIn className="h-3.5 w-3.5" />
-                  </Button>
-                </Link>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  title="Sair"
-                  onClick={() => signOutUser()}
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 shrink-0"
+                title="Sair da conta"
+                onClick={handleSignOut}
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </Button>
             </div>
           ) : (
             <div className="flex justify-center">
-              {isDemoMode ? (
-                <Link href="/login" title="Entrar">
-                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                    <LogIn className="h-4 w-4" />
-                  </Button>
-                </Link>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  title="Sair"
-                  onClick={() => signOutUser()}
-                >
-                  <LogOut className="h-4 w-4" />
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                title="Sair da conta"
+                onClick={handleSignOut}
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
             </div>
           )}
         </div>
@@ -407,7 +419,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
       >
         {/* Clean Sticky Breadcrumb Header */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm sm:px-6 dark:border-slate-800 dark:bg-[#0B0F17]/95">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
@@ -417,15 +429,14 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <Menu className="h-4 w-4" />
             </button>
 
-            {/* Breadcrumbs */}
             <nav
               aria-label="Breadcrumb"
-              className="flex items-center gap-1.5 text-xs min-w-0"
+              className="flex min-w-0 items-center gap-1.5 text-xs"
             >
               <Link
                 href="/"
                 className={cn(
-                  "font-medium transition-colors truncate",
+                  "truncate font-medium transition-colors",
                   pathname === "/"
                     ? "text-slate-900 dark:text-slate-100"
                     : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
@@ -439,12 +450,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
                   <Link
                     href={`/project?id=${currentProjectInView.id}&tab=overview`}
-                    className="truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 max-w-[200px] sm:max-w-xs"
+                    className="max-w-[200px] truncate font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100 sm:max-w-xs"
                   >
                     {currentProjectInView.name}
                   </Link>
                   <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
-                  <span className="font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                  <span className="whitespace-nowrap font-semibold text-slate-900 dark:text-slate-100">
                     {tabLabelMap[activeTab ?? "overview"] ?? "Overview"}
                   </span>
                   <Badge
@@ -455,47 +466,23 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   </Badge>
                 </>
               )}
-
-              {pathname === "/login" && (
-                <>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-600" />
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    Acesso &amp; Firebase
-                  </span>
-                </>
-              )}
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {isDemoMode ? (
-              <>
-                <Badge variant="warning" className="hidden sm:inline-flex">
-                  <Database className="h-3 w-3" />
-                  Modo Demo
-                </Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={resetDemoData}
-                  title="Restaurar dados de demonstração"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">Resetar</span>
-                </Button>
-                <Link href="/login">
-                  <Button variant="outline" size="sm">
-                    <LogIn className="h-3.5 w-3.5" />
-                    Entrar
-                  </Button>
-                </Link>
-              </>
-            ) : (
-              <Badge variant="success" className="hidden sm:inline-flex">
-                <Database className="h-3 w-3" />
-                Firestore Sincronizado
-              </Badge>
-            )}
+          <div className="flex shrink-0 items-center gap-2">
+            <Badge variant="success" className="hidden sm:inline-flex">
+              <Database className="h-3 w-3" />
+              Firestore Sincronizado
+            </Badge>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleSignOut}
+              className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sair</span>
+            </Button>
           </div>
         </header>
 
@@ -510,11 +497,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17]" />
-      }
-    >
+    <Suspense fallback={<AuthLoadingSplash label="Carregando..." />}>
       <AppShellInner>{children}</AppShellInner>
     </Suspense>
   );

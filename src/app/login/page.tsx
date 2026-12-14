@@ -116,7 +116,7 @@ export default function LoginPage() {
 
       {/* Top minimal bar with BuildCore brand + theme switcher */}
       <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between">
-        <BuildCoreLogo subtitle="Material Control Hub" />
+        <BuildCoreLogo size="md" />
         <div className="w-56">
           <ThemeSwitcher />
         </div>
@@ -124,6 +124,12 @@ export default function LoginPage() {
 
       {/* Centered Corporate Auth Card */}
       <div className="relative z-10 mx-auto my-8 w-full max-w-md">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <BuildCoreLogo size="lg" />
+          <p className="mt-2 text-xs font-medium text-slate-500 dark:text-[#94A3B8]">
+            Material Control Hub
+          </p>
+        </div>
         <Card className="overflow-hidden">
           <CardHeader className="space-y-1.5 border-b border-slate-100 pb-4 dark:border-[#1F2937]">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">

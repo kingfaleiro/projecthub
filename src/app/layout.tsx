@@ -26,9 +26,20 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://material-control-hub-1acdd.web.app"),
   title: "BuildCore — Material Control Hub",
   description:
     "BuildCore: plataforma corporativa de controle financeiro de materiais, conferência MBT e comparativo de cotações de fornecedores para projetos de construção.",
+  icons: {
+    icon: "/brand/favicon.png",
+    apple: "/brand/favicon.png",
+  },
+  openGraph: {
+    title: "BuildCore — Material Control Hub",
+    description:
+      "Controle financeiro de materiais, conferência MBT e comparativo de fornecedores para projetos de construção.",
+    images: ["/brand/buildcore-og.jpg"],
+  },
 };
 
 export default function RootLayout({

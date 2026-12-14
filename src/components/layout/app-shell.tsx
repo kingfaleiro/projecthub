@@ -28,8 +28,8 @@ const SIDEBAR_KEY = "buildcore:sidebar-collapsed";
 
 function AuthLoadingSplash({ label }: { label: string }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3.5 bg-[#F8FAFC] px-4 text-slate-900 dark:bg-[#090D16] dark:text-[#F8FAFC]">
-      <BuildCoreLogo size="lg" subtitle="Blueprint Cobalto" />
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F8FAFC] px-4 text-slate-900 dark:bg-[#090D16] dark:text-[#F8FAFC]">
+      <BuildCoreLogo size="lg" />
       <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-[#94A3B8]">
         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#3B82F6] dark:text-[#22D3EE]" />
         <span>{label}</span>

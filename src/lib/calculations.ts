@@ -1,10 +1,14 @@
 import {
+  CategoryQuoteAnalytics,
   CheckStatus,
   ComparisonRow,
   EvaluatedMaterial,
+  MATERIAL_CATEGORIES,
+  MaterialCategory,
   MaterialItem,
   Project,
   ProjectAnalytics,
+  VendorQuote,
   VendorQuoteStatus,
   VendorSummary,
 } from "./types";
@@ -43,7 +47,6 @@ export function formatQuoteItem(
 export function evaluateMaterials(
   materials: MaterialItem[]
 ): EvaluatedMaterial[] {
-  // Group distinct non-empty units by (material, finish) key (case-insensitive)
   const unitsByMaterialFinish = new Map<string, Set<string>>();
 
   for (const item of materials) {
@@ -77,7 +80,6 @@ export function evaluateMaterials(
 
     let check: CheckStatus;
 
-    // 1. Unit empty -> "Add unit"
     if (trimmedUnit === "") {
       check = "Add unit";
     } else {
@@ -90,23 +92,17 @@ export function evaluateMaterials(
         unitSet !== undefined &&
         (unitSet.size > 1 || (unitSet.size === 1 && !unitSet.has(unitKey)));
 
-      // 2. Missing one of the quantities (MBT or Final) AND another item with same Material + Finish uses a different Unit -> "Check units"
       if ((!hasMbt || !hasFinal) && hasDifferentUnitSibling) {
         check = "Check units";
       } else if (!hasMbt) {
-        // 3. MBT Qty empty -> "No MBT qty"
         check = "No MBT qty";
       } else if (!hasFinal) {
-        // 4. Final Qty empty -> "No final qty"
         check = "No final qty";
       } else if (Math.abs(difference as number) < EPSILON) {
-        // 5. Difference === 0 -> "Match"
         check = "Match";
       } else if ((difference as number) > 0) {
-        // 6. Difference > 0 -> "Over"
         check = "Over";
       } else {
-        // 7. Difference < 0 -> "Under"
         check = "Under";
       }
     }
@@ -116,6 +112,73 @@ export function evaluateMaterials(
       difference,
       check,
       quoteItem: formatQuoteItem(item.material, item.finish, item.unit),
+    };
+  });
+}
+
+function buildComparisonRowsForScope(
+  items: EvaluatedMaterial[],
+  vendors: VendorQuote[]
+): ComparisonRow[] {
+  return items.map((item) => {
+    const qty = item.finalQty as number;
+    let lowestUnit: number | null = null;
+    let lowestVendorNames: string[] = [];
+
+    for (const vendor of vendors) {
+      const rawPrice = vendor.prices[item.id];
+      const validPrice =
+        rawPrice !== null &&
+        rawPrice !== undefined &&
+        !Number.isNaN(rawPrice) &&
+        rawPrice > 0
+          ? rawPrice
+          : null;
+
+      if (validPrice !== null) {
+        if (lowestUnit === null || validPrice < lowestUnit - EPSILON) {
+          lowestUnit = validPrice;
+          lowestVendorNames = [vendor.name];
+        } else if (Math.abs(validPrice - lowestUnit) <= EPSILON) {
+          lowestVendorNames.push(vendor.name);
+        }
+      }
+    }
+
+    const vendorCells: ComparisonRow["vendorCells"] = {};
+    for (const vendor of vendors) {
+      const rawPrice = vendor.prices[item.id];
+      const validPrice =
+        rawPrice !== null &&
+        rawPrice !== undefined &&
+        !Number.isNaN(rawPrice) &&
+        rawPrice > 0
+          ? rawPrice
+          : null;
+
+      vendorCells[vendor.id] = {
+        unitPrice: validPrice,
+        subtotal:
+          validPrice !== null ? Number((qty * validPrice).toFixed(2)) : null,
+        isLowest:
+          validPrice !== null &&
+          lowestUnit !== null &&
+          Math.abs(validPrice - lowestUnit) <= EPSILON,
+      };
+    }
+
+    return {
+      item,
+      qty,
+      vendorCells,
+      lowestUnit,
+      lowestVendorNames,
+      lowestVendorLabel:
+        lowestVendorNames.length === 0
+          ? "—"
+          : lowestVendorNames.length === 1
+            ? lowestVendorNames[0]
+            : `Empate (${lowestVendorNames.join(", ")})`,
     };
   });
 }
@@ -149,12 +212,17 @@ export function computeProjectAnalytics(project: Project): ProjectAnalytics {
     ) {
       itemsWithBothQty += 1;
     }
-    if (item.finalQty !== null && item.finalQty !== undefined && item.finalQty > 0) {
+    if (
+      item.finalQty !== null &&
+      item.finalQty !== undefined &&
+      item.finalQty > 0
+    ) {
       eligibleForQuoteCount += 1;
     }
   }
 
-  const unitReviewCount = statusCounts["Check units"] + statusCounts["Add unit"];
+  const unitReviewCount =
+    statusCounts["Check units"] + statusCounts["Add unit"];
   const alertsCount =
     unitReviewCount +
     statusCounts["No MBT qty"] +
@@ -201,183 +269,380 @@ export function computeProjectAnalytics(project: Project): ProjectAnalytics {
   ];
 
   // Selected quote items that exist and have Final Qty > 0
+  const selectedIdSet = new Set<string>();
   const selectedEligibleItems: EvaluatedMaterial[] = [];
-  const seenIds = new Set<string>();
   for (const itemId of project.selectedQuoteItemIds) {
-    if (seenIds.has(itemId)) continue;
+    if (selectedIdSet.has(itemId)) continue;
     const item = materialMap.get(itemId);
     if (item && item.finalQty !== null && item.finalQty > 0) {
       selectedEligibleItems.push(item);
-      seenIds.add(itemId);
+      selectedIdSet.add(itemId);
     }
   }
 
-  // Build comparison rows
-  const comparisonRows: ComparisonRow[] = selectedEligibleItems.map((item) => {
-    const qty = item.finalQty as number;
-    let lowestUnit: number | null = null;
-    let lowestVendorNames: string[] = [];
+  // Group materials by category
+  const materialsByCategory = new Map<MaterialCategory, EvaluatedMaterial[]>();
+  for (const item of evaluated) {
+    if (!materialsByCategory.has(item.category)) {
+      materialsByCategory.set(item.category, []);
+    }
+    materialsByCategory.get(item.category)!.push(item);
+  }
 
-    for (const vendor of project.vendors) {
-      const rawPrice = vendor.prices[item.id];
-      const validPrice =
-        rawPrice !== null &&
-        rawPrice !== undefined &&
-        !Number.isNaN(rawPrice) &&
-        rawPrice > 0
-          ? rawPrice
+  // Determine active categories (any category with >= 1 material OR >= 1 explicitly scoped vendor)
+  const explicitVendorCategories = new Set<MaterialCategory>();
+  for (const v of project.vendors) {
+    if (v.category) explicitVendorCategories.add(v.category);
+  }
+
+  const orderedCategories = MATERIAL_CATEGORIES.filter(
+    (cat) =>
+      (materialsByCategory.get(cat)?.length ?? 0) > 0 ||
+      explicitVendorCategories.has(cat)
+  );
+
+  // Track legacy uncategorized vendors so their single legacy freight is never double-counted across categories
+  const legacyVendors = project.vendors.filter((v) => !v.category);
+  const legacyFreightAssigned = new Set<string>();
+
+  const categoryAnalytics: CategoryQuoteAnalytics[] = orderedCategories.map(
+    (category) => {
+      const catAllMaterials = materialsByCategory.get(category) ?? [];
+      const eligibleItems = catAllMaterials.filter(
+        (m) => m.finalQty !== null && m.finalQty > 0
+      );
+      const selectedItems = eligibleItems.filter((m) =>
+        selectedIdSet.has(m.id)
+      );
+      const catItemIds = new Set(catAllMaterials.map((m) => m.id));
+
+      // Vendors scoped explicitly to this category + legacy vendors that have priced items in this category
+      // (or all legacy vendors if no categorized vendors exist yet for this category and legacy vendors exist)
+      const explicitVendors = project.vendors.filter(
+        (v) => v.category === category
+      );
+      const relevantLegacyVendors = legacyVendors.filter((v) => {
+        const hasPriceInCat = Object.entries(v.prices).some(
+          ([itemId, price]) =>
+            catItemIds.has(itemId) &&
+            price !== null &&
+            price !== undefined &&
+            price > 0
+        );
+        if (hasPriceInCat) return true;
+        return explicitVendors.length === 0 && catAllMaterials.length > 0;
+      });
+
+      const catVendors = [...explicitVendors, ...relevantLegacyVendors];
+      const catComparisonRows = buildComparisonRowsForScope(
+        selectedItems,
+        catVendors
+      );
+      const totalSelectedCount = catComparisonRows.length;
+
+      const catVendorSummaries: VendorSummary[] = catVendors.map((vendor) => {
+        let quotedItemsCount = 0;
+        let itemsSubtotal = 0;
+
+        for (const row of catComparisonRows) {
+          const cell = row.vendorCells[vendor.id];
+          if (cell && cell.unitPrice !== null && cell.unitPrice > 0) {
+            quotedItemsCount += 1;
+            itemsSubtotal += cell.subtotal ?? 0;
+          }
+        }
+
+        // For category-scoped vendors, always use their freight.
+        // For legacy uncategorized vendors, only count freight once on their first category with prices.
+        let freight = 0;
+        const rawFreight = Number.isFinite(vendor.freight)
+          ? Math.max(0, vendor.freight)
+          : 0;
+        if (vendor.category) {
+          freight = rawFreight;
+        } else if (
+          quotedItemsCount > 0 &&
+          !legacyFreightAssigned.has(vendor.id)
+        ) {
+          freight = rawFreight;
+          legacyFreightAssigned.add(vendor.id);
+        }
+
+        const totalQuote = Number((itemsSubtotal + freight).toFixed(2));
+
+        let status: VendorQuoteStatus;
+        if (totalSelectedCount === 0) {
+          status = "Awaiting items";
+        } else if (quotedItemsCount === totalSelectedCount) {
+          status = "Complete";
+        } else {
+          status = "Pending";
+        }
+
+        const completionPercent =
+          totalSelectedCount > 0
+            ? Math.round((quotedItemsCount / totalSelectedCount) * 100)
+            : 0;
+
+        return {
+          vendorId: vendor.id,
+          category,
+          name: vendor.name,
+          quoteDate: vendor.quoteDate,
+          freight,
+          quotedItemsCount,
+          totalEligibleItemsCount: totalSelectedCount,
+          completionPercent,
+          itemsSubtotal: Number(itemsSubtotal.toFixed(2)),
+          totalQuote,
+          status,
+        };
+      });
+
+      const completeVendors = [...catVendorSummaries]
+        .filter((v) => v.status === "Complete")
+        .sort((a, b) => a.totalQuote - b.totalQuote);
+
+      const lowestCompleteQuote = completeVendors[0] ?? null;
+      const secondLowestCompleteQuote = completeVendors[1] ?? null;
+      const highestCompleteQuote =
+        completeVendors.length > 0
+          ? completeVendors[completeVendors.length - 1]
           : null;
 
-      if (validPrice !== null) {
-        if (lowestUnit === null || validPrice < lowestUnit - EPSILON) {
-          lowestUnit = validPrice;
-          lowestVendorNames = [vendor.name];
-        } else if (Math.abs(validPrice - lowestUnit) <= EPSILON) {
-          lowestVendorNames.push(vendor.name);
+      // Optional manual chosen vendor override for this category
+      const manualSelectedVendorId =
+        project.selectedVendorByCategory?.[category] ?? null;
+      const manualVendorSummary = manualSelectedVendorId
+        ? catVendorSummaries.find(
+            (v) => v.vendorId === manualSelectedVendorId
+          ) ?? null
+        : null;
+
+      let chosenVendor: VendorSummary | null = null;
+      let selectionMode: "manual" | "auto" | "none" = "none";
+      if (manualVendorSummary) {
+        chosenVendor = manualVendorSummary;
+        selectionMode = "manual";
+      } else if (lowestCompleteQuote) {
+        chosenVendor = lowestCompleteQuote;
+        selectionMode = "auto";
+      }
+
+      const spreadHighestMinusLowest =
+        lowestCompleteQuote &&
+        highestCompleteQuote &&
+        completeVendors.length >= 2
+          ? Number(
+              (
+                highestCompleteQuote.totalQuote - lowestCompleteQuote.totalQuote
+              ).toFixed(2)
+            )
+          : null;
+
+      // Savings vs next best complete offer (positive when chosen is cheaper than next offer)
+      let savingsVsNextOffer: number | null = null;
+      if (chosenVendor && completeVendors.length >= 2) {
+        const nextBestOther = completeVendors.find(
+          (v) => v.vendorId !== chosenVendor.vendorId
+        );
+        if (nextBestOther) {
+          savingsVsNextOffer = Number(
+            (nextBestOther.totalQuote - chosenVendor.totalQuote).toFixed(2)
+          );
         }
       }
-    }
 
-    const vendorCells: ComparisonRow["vendorCells"] = {};
-    for (const vendor of project.vendors) {
-      const rawPrice = vendor.prices[item.id];
-      const validPrice =
-        rawPrice !== null &&
-        rawPrice !== undefined &&
-        !Number.isNaN(rawPrice) &&
-        rawPrice > 0
-          ? rawPrice
+      // Split Order within this category
+      let splitOrderAccum = 0;
+      let splitOrderPricedCount = 0;
+      for (const row of catComparisonRows) {
+        if (row.lowestUnit !== null) {
+          splitOrderAccum += row.qty * row.lowestUnit;
+          splitOrderPricedCount += 1;
+        }
+      }
+      const splitOrderTotal =
+        splitOrderPricedCount > 0
+          ? Number(splitOrderAccum.toFixed(2))
           : null;
 
-      vendorCells[vendor.id] = {
-        unitPrice: validPrice,
-        subtotal: validPrice !== null ? Number((qty * validPrice).toFixed(2)) : null,
-        isLowest:
-          validPrice !== null &&
-          lowestUnit !== null &&
-          Math.abs(validPrice - lowestUnit) <= EPSILON,
+      const splitOrderSavingsVsChosen =
+        splitOrderTotal !== null &&
+        chosenVendor !== null &&
+        splitOrderPricedCount === totalSelectedCount
+          ? Number((chosenVendor.itemsSubtotal - splitOrderTotal).toFixed(2))
+          : null;
+
+      return {
+        category,
+        totalMaterialsCount: catAllMaterials.length,
+        eligibleItems,
+        selectedItems,
+        comparisonRows: catComparisonRows,
+        vendors: catVendors,
+        vendorSummaries: catVendorSummaries,
+        completeVendors,
+        lowestCompleteQuote,
+        secondLowestCompleteQuote,
+        highestCompleteQuote,
+        manualSelectedVendorId: manualVendorSummary
+          ? manualVendorSummary.vendorId
+          : null,
+        chosenVendor,
+        selectionMode,
+        spreadHighestMinusLowest,
+        savingsVsNextOffer,
+        splitOrderTotal,
+        splitOrderPricedCount,
+        splitOrderSelectedCount: totalSelectedCount,
+        splitOrderSavingsVsChosen,
       };
     }
+  );
 
-    return {
-      item,
-      qty,
-      vendorCells,
-      lowestUnit,
-      lowestVendorNames,
-      lowestVendorLabel:
-        lowestVendorNames.length === 0
-          ? "—"
-          : lowestVendorNames.length === 1
-            ? lowestVendorNames[0]
-            : `Empate (${lowestVendorNames.join(", ")})`,
-    };
-  });
+  // Consolidated Project Totals across all categories
+  const activeCategoriesCount = categoryAnalytics.filter(
+    (c) => c.totalMaterialsCount > 0
+  ).length;
+  const quotedCategories = categoryAnalytics.filter(
+    (c) => c.chosenVendor !== null
+  );
+  const quotedCategoriesCount = quotedCategories.length;
 
-  // Compute vendor summaries
-  const totalSelectedCount = comparisonRows.length;
+  const consolidatedMaterialsSubtotal =
+    quotedCategoriesCount > 0
+      ? Number(
+          quotedCategories
+            .reduce((acc, c) => acc + (c.chosenVendor?.itemsSubtotal ?? 0), 0)
+            .toFixed(2)
+        )
+      : null;
 
-  const vendorSummaries: VendorSummary[] = project.vendors.map((vendor) => {
-    let quotedItemsCount = 0;
-    let itemsSubtotal = 0;
+  const consolidatedFreightTotal =
+    quotedCategoriesCount > 0
+      ? Number(
+          quotedCategories
+            .reduce((acc, c) => acc + (c.chosenVendor?.freight ?? 0), 0)
+            .toFixed(2)
+        )
+      : null;
 
-    for (const row of comparisonRows) {
-      const cell = row.vendorCells[vendor.id];
-      if (cell && cell.unitPrice !== null && cell.unitPrice > 0) {
-        quotedItemsCount += 1;
-        itemsSubtotal += cell.subtotal ?? 0;
-      }
-    }
+  const consolidatedProjectTotal =
+    quotedCategoriesCount > 0
+      ? Number(
+          quotedCategories
+            .reduce((acc, c) => acc + (c.chosenVendor?.totalQuote ?? 0), 0)
+            .toFixed(2)
+        )
+      : null;
 
-    const freight = Number.isFinite(vendor.freight) ? Math.max(0, vendor.freight) : 0;
-    const totalQuote = Number((itemsSubtotal + freight).toFixed(2));
+  const categoriesWithSavings = categoryAnalytics.filter(
+    (c) => c.savingsVsNextOffer !== null
+  );
+  const consolidatedSavingsVsNextOffer =
+    categoriesWithSavings.length > 0
+      ? Number(
+          categoriesWithSavings
+            .reduce((acc, c) => acc + (c.savingsVsNextOffer ?? 0), 0)
+            .toFixed(2)
+        )
+      : null;
 
-    let status: VendorQuoteStatus;
-    if (totalSelectedCount === 0) {
-      status = "Awaiting items";
-    } else if (quotedItemsCount === totalSelectedCount) {
-      status = "Complete";
-    } else {
-      status = "Pending";
-    }
-
-    const completionPercent =
-      totalSelectedCount > 0
-        ? Math.round((quotedItemsCount / totalSelectedCount) * 100)
-        : 0;
-
-    return {
-      vendorId: vendor.id,
-      name: vendor.name,
-      quoteDate: vendor.quoteDate,
-      freight,
-      quotedItemsCount,
-      totalEligibleItemsCount: totalSelectedCount,
-      completionPercent,
-      itemsSubtotal: Number(itemsSubtotal.toFixed(2)),
-      totalQuote,
-      status,
-    };
-  });
-
-  // Only "Complete" quotes participate in winner & spread calculations
-  const completeVendors = [...vendorSummaries]
-    .filter((v) => v.status === "Complete")
-    .sort((a, b) => a.totalQuote - b.totalQuote);
-
-  const lowestCompleteQuote = completeVendors[0] ?? null;
-  const secondLowestCompleteQuote = completeVendors[1] ?? null;
-  const highestCompleteQuote =
-    completeVendors.length > 0
-      ? completeVendors[completeVendors.length - 1]
+  const categoriesWithSplit = categoryAnalytics.filter(
+    (c) => c.splitOrderTotal !== null
+  );
+  const consolidatedSplitOrderTotal =
+    categoriesWithSplit.length > 0
+      ? Number(
+          categoriesWithSplit
+            .reduce((acc, c) => acc + (c.splitOrderTotal ?? 0), 0)
+            .toFixed(2)
+        )
       : null;
 
   const totalBudget = Number(
     (project.materialBudget + project.equipmentFuelBudget).toFixed(2)
   );
 
-  const balanceVsBudget = lowestCompleteQuote
-    ? Number((totalBudget - lowestCompleteQuote.totalQuote).toFixed(2))
-    : null;
+  const balanceVsBudget =
+    consolidatedProjectTotal !== null
+      ? Number((totalBudget - consolidatedProjectTotal).toFixed(2))
+      : null;
 
   const balanceVsBudgetPercent =
     balanceVsBudget !== null && totalBudget > 0
       ? Number(((balanceVsBudget / totalBudget) * 100).toFixed(2))
       : null;
 
-  const savingsVsNextOffer =
-    lowestCompleteQuote && secondLowestCompleteQuote
-      ? Number(
-          (
-            secondLowestCompleteQuote.totalQuote - lowestCompleteQuote.totalQuote
-          ).toFixed(2)
-        )
+  // Flat rollups for backwards-compatible consumers
+  const allVendorSummaries = categoryAnalytics.flatMap((c) => c.vendorSummaries);
+  const allCompleteVendors = categoryAnalytics.flatMap((c) => c.completeVendors);
+  const allComparisonRows = categoryAnalytics.flatMap((c) => c.comparisonRows);
+
+  const syntheticConsolidatedSummary: VendorSummary | null =
+    consolidatedProjectTotal !== null &&
+    consolidatedMaterialsSubtotal !== null &&
+    consolidatedFreightTotal !== null
+      ? {
+          vendorId: "consolidated",
+          name:
+            quotedCategoriesCount === 1
+              ? quotedCategories[0].chosenVendor!.name
+              : `${quotedCategoriesCount} categorias`,
+          quoteDate: "",
+          freight: consolidatedFreightTotal,
+          quotedItemsCount: quotedCategories.reduce(
+            (acc, c) => acc + (c.chosenVendor?.quotedItemsCount ?? 0),
+            0
+          ),
+          totalEligibleItemsCount: selectedEligibleItems.length,
+          completionPercent:
+            activeCategoriesCount > 0
+              ? Math.round(
+                  (quotedCategoriesCount / activeCategoriesCount) * 100
+                )
+              : 0,
+          itemsSubtotal: consolidatedMaterialsSubtotal,
+          totalQuote: consolidatedProjectTotal,
+          status:
+            activeCategoriesCount > 0 &&
+            quotedCategoriesCount >= activeCategoriesCount
+              ? "Complete"
+              : "Pending",
+        }
       : null;
 
-  const spreadHighestMinusLowest =
-    lowestCompleteQuote && highestCompleteQuote && completeVendors.length >= 2
-      ? Number(
-          (highestCompleteQuote.totalQuote - lowestCompleteQuote.totalQuote).toFixed(2)
-        )
-      : null;
-
-  // Theoretical Split Order ("Melhor preço por item")
-  let splitOrderAccum = 0;
-  let splitOrderPricedCount = 0;
-  for (const row of comparisonRows) {
-    if (row.lowestUnit !== null) {
-      splitOrderAccum += row.qty * row.lowestUnit;
-      splitOrderPricedCount += 1;
-    }
-  }
-  const splitOrderTotal =
-    splitOrderPricedCount > 0 ? Number(splitOrderAccum.toFixed(2)) : null;
-
+  const splitOrderPricedCount = categoryAnalytics.reduce(
+    (acc, c) => acc + c.splitOrderPricedCount,
+    0
+  );
+  const splitOrderSelectedCount = categoryAnalytics.reduce(
+    (acc, c) => acc + c.splitOrderSelectedCount,
+    0
+  );
   const splitOrderSavingsVsLowestVendor =
-    splitOrderTotal !== null &&
-    lowestCompleteQuote !== null &&
-    splitOrderPricedCount === totalSelectedCount
-      ? Number((lowestCompleteQuote.itemsSubtotal - splitOrderTotal).toFixed(2))
+    consolidatedSplitOrderTotal !== null &&
+    consolidatedMaterialsSubtotal !== null &&
+    splitOrderPricedCount === splitOrderSelectedCount &&
+    splitOrderSelectedCount > 0
+      ? Number(
+          (consolidatedMaterialsSubtotal - consolidatedSplitOrderTotal).toFixed(
+            2
+          )
+        )
+      : null;
+
+  const categoriesWithSpread = categoryAnalytics.filter(
+    (c) => c.spreadHighestMinusLowest !== null
+  );
+  const consolidatedSpread =
+    categoriesWithSpread.length > 0
+      ? Number(
+          categoriesWithSpread
+            .reduce((acc, c) => acc + (c.spreadHighestMinusLowest ?? 0), 0)
+            .toFixed(2)
+        )
       : null;
 
   return {
@@ -395,19 +660,29 @@ export function computeProjectAnalytics(project: Project): ProjectAnalytics {
     dashboardStatusDistribution,
     alertsCount,
     unitReviewCount,
-    vendorSummaries,
-    completeVendors,
-    lowestCompleteQuote,
-    secondLowestCompleteQuote,
-    highestCompleteQuote,
+
+    categoryAnalytics,
+    activeCategoriesCount,
+    quotedCategoriesCount,
+    consolidatedMaterialsSubtotal,
+    consolidatedFreightTotal,
+    consolidatedProjectTotal,
+    consolidatedSavingsVsNextOffer,
+    consolidatedSplitOrderTotal,
+
+    vendorSummaries: allVendorSummaries,
+    completeVendors: allCompleteVendors,
+    lowestCompleteQuote: syntheticConsolidatedSummary,
+    secondLowestCompleteQuote: null,
+    highestCompleteQuote: null,
     balanceVsBudget,
     balanceVsBudgetPercent,
-    savingsVsNextOffer,
-    spreadHighestMinusLowest,
-    splitOrderTotal,
+    savingsVsNextOffer: consolidatedSavingsVsNextOffer,
+    spreadHighestMinusLowest: consolidatedSpread,
+    splitOrderTotal: consolidatedSplitOrderTotal,
     splitOrderPricedCount,
-    splitOrderSelectedCount: totalSelectedCount,
+    splitOrderSelectedCount,
     splitOrderSavingsVsLowestVendor,
-    comparisonRows,
+    comparisonRows: allComparisonRows,
   };
 }

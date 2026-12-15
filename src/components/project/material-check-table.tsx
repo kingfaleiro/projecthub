@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { CheckStatusBadge } from "@/components/ui/status-badges";
-import { ExcelImportModal } from "./excel-import-modal";
 import { cn } from "@/lib/utils";
 
 const ALL_CHECK_STATUSES: CheckStatus[] = [
@@ -44,18 +43,16 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useI18n();
-  const { addMaterial, updateMaterial, removeMaterial, replaceMaterials } =
+  const { addMaterial, updateMaterial, removeMaterial } =
     useAppStore();
 
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [checkFilter, setCheckFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
-  const [importOpen, setImportOpen] = useState(false);
 
   useEffect(() => {
     if (searchParams.get("import") === "1") {
-      setImportOpen(true);
-      router.replace(`/project?id=${project.id}&tab=materials`);
+      router.replace(`/project/import?id=${project.id}`);
     }
   }, [searchParams, project.id, router]);
 
@@ -154,7 +151,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setImportOpen(true)}
+              onClick={() => router.push(`/project/import?id=${project.id}`)}
             >
               <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
               {t("materials.importExcel")}
@@ -400,13 +397,6 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
           </table>
         </div>
       </Card>
-
-      <ExcelImportModal
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        existingMaterials={project.materials}
-        onConfirmImport={(merged) => replaceMaterials(project.id, merged)}
-      />
     </div>
   );
 }

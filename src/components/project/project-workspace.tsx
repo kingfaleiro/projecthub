@@ -13,7 +13,7 @@ import {
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { computeProjectAnalytics } from "@/lib/calculations";
-import { ProjectStatus } from "@/lib/types";
+import { MATERIAL_CATEGORIES, MaterialCategory, ProjectStatus } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -37,14 +37,28 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const activeTab: ProjectTab =
     rawTab === "materials" || rawTab === "vendors" ? rawTab : "overview";
 
+  const rawCategory = searchParams.get("category");
+  const initialVendorCategory: MaterialCategory | "summary" | null =
+    rawCategory === "summary"
+      ? "summary"
+      : rawCategory &&
+          (MATERIAL_CATEGORIES as readonly string[]).includes(rawCategory)
+        ? (rawCategory as MaterialCategory)
+        : null;
+
   const setActiveTab = (
     tab: ProjectTab,
-    options?: { openImport?: boolean }
+    options?: { openImport?: boolean; category?: MaterialCategory | "summary" }
   ) => {
-    const query = options?.openImport
-      ? `/project?id=${projectId}&tab=${tab}&import=1`
-      : `/project?id=${projectId}&tab=${tab}`;
-    router.replace(query);
+    if (options?.openImport) {
+      router.push(`/project/import?id=${projectId}`);
+      return;
+    }
+    const catParam =
+      tab === "vendors" && options?.category
+        ? `&category=${encodeURIComponent(options.category)}`
+        : "";
+    router.replace(`/project?id=${projectId}&tab=${tab}${catParam}`);
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -194,7 +208,9 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
                     : "bg-slate-100 text-slate-600 dark:bg-[#1F2937] dark:text-slate-300"
                 )}
               >
-                {project.vendors.length}
+                {analytics.activeCategoriesCount > 0
+                  ? `${analytics.quotedCategoriesCount}/${analytics.activeCategoriesCount}`
+                  : project.vendors.length}
               </span>
             </button>
           </div>
@@ -216,7 +232,11 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
       )}
       {activeTab === "materials" && <MaterialCheckTable project={project} />}
       {activeTab === "vendors" && (
-        <VendorComparisonView project={project} analytics={analytics} />
+        <VendorComparisonView
+          project={project}
+          analytics={analytics}
+          initialCategory={initialVendorCategory}
+        />
       )}
 
       {/* Project Budget / Settings Modal */}

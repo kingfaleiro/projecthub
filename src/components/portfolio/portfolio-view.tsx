@@ -467,7 +467,7 @@ export function PortfolioView() {
                       <td className="px-3 py-3.5">
                         {analytics.totalItems === 0 ? (
                           <Link
-                            href={`/project?id=${project.id}&tab=materials&import=1`}
+                            href={`/project/import?id=${project.id}`}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE]"
                           >
                             <FileSpreadsheet className="h-3.5 w-3.5" />
@@ -490,20 +490,17 @@ export function PortfolioView() {
                       </td>
 
                       <td className="px-3 py-3.5 text-right tabular-nums">
-                        {analytics.lowestCompleteQuote ? (
+                        {analytics.consolidatedProjectTotal !== null ? (
                           <div>
                             <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                               {formatCurrency(
-                                analytics.lowestCompleteQuote.totalQuote
+                                analytics.consolidatedProjectTotal
                               )}
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                              {analytics.lowestCompleteQuote.name} (
-                              {analytics.completeVendors.length}{" "}
-                              {analytics.completeVendors.length > 1
-                                ? t("portfolio.completePlural")
-                                : t("portfolio.completeSingular")}
-                              )
+                              {analytics.quotedCategoriesCount}/
+                              {analytics.activeCategoriesCount}{" "}
+                              {t("vendors.categoriesWord")}
                             </div>
                           </div>
                         ) : (
@@ -618,8 +615,8 @@ export function PortfolioView() {
                         {t("portfolio.colBestQuote")}
                       </span>
                       <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                        {analytics.lowestCompleteQuote
-                          ? formatCurrency(analytics.lowestCompleteQuote.totalQuote)
+                        {analytics.consolidatedProjectTotal !== null
+                          ? formatCurrency(analytics.consolidatedProjectTotal)
                           : t("portfolio.awaiting")}
                       </p>
                     </div>

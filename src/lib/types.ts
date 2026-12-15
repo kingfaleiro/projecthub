@@ -38,6 +38,7 @@ export interface MaterialItem {
 
 export interface VendorQuote {
   id: string;
+  category?: MaterialCategory; // Scopes quote & freight to a product category (undefined = legacy)
   name: string;
   quoteDate: string; // YYYY-MM-DD
   freight: number;
@@ -55,6 +56,7 @@ export interface Project {
   ownerId: string;
   status: ProjectStatus;
   selectedQuoteItemIds: string[];
+  selectedVendorByCategory?: Partial<Record<MaterialCategory, string>>; // Optional manual chosen vendor per category
   materials: MaterialItem[];
   vendors: VendorQuote[];
   createdAt: string;
@@ -69,6 +71,7 @@ export interface EvaluatedMaterial extends MaterialItem {
 
 export interface VendorSummary {
   vendorId: string;
+  category?: MaterialCategory;
   name: string;
   quoteDate: string;
   freight: number;
@@ -96,6 +99,29 @@ export interface ComparisonRow {
   lowestVendorLabel: string;
 }
 
+export interface CategoryQuoteAnalytics {
+  category: MaterialCategory;
+  totalMaterialsCount: number;
+  eligibleItems: EvaluatedMaterial[];
+  selectedItems: EvaluatedMaterial[];
+  comparisonRows: ComparisonRow[];
+  vendors: VendorQuote[];
+  vendorSummaries: VendorSummary[];
+  completeVendors: VendorSummary[];
+  lowestCompleteQuote: VendorSummary | null;
+  secondLowestCompleteQuote: VendorSummary | null;
+  highestCompleteQuote: VendorSummary | null;
+  manualSelectedVendorId: string | null;
+  chosenVendor: VendorSummary | null;
+  selectionMode: "manual" | "auto" | "none";
+  spreadHighestMinusLowest: number | null;
+  savingsVsNextOffer: number | null;
+  splitOrderTotal: number | null;
+  splitOrderPricedCount: number;
+  splitOrderSelectedCount: number;
+  splitOrderSavingsVsChosen: number | null;
+}
+
 export interface ProjectAnalytics {
   totalBudget: number;
   materialBudget: number;
@@ -113,12 +139,24 @@ export interface ProjectAnalytics {
   }[];
   alertsCount: number;
   unitReviewCount: number;
+
+  // Per-category quoting & consolidated project dashboard
+  categoryAnalytics: CategoryQuoteAnalytics[];
+  activeCategoriesCount: number;
+  quotedCategoriesCount: number;
+  consolidatedMaterialsSubtotal: number | null;
+  consolidatedFreightTotal: number | null;
+  consolidatedProjectTotal: number | null;
+  consolidatedSavingsVsNextOffer: number | null;
+  consolidatedSplitOrderTotal: number | null;
+
+  // Project-level summary fields (aligned with consolidated multi-category totals)
   vendorSummaries: VendorSummary[];
   completeVendors: VendorSummary[];
   lowestCompleteQuote: VendorSummary | null;
   secondLowestCompleteQuote: VendorSummary | null;
   highestCompleteQuote: VendorSummary | null;
-  balanceVsBudget: number | null; // totalBudget - lowestCompleteQuote.totalQuote
+  balanceVsBudget: number | null; // totalBudget - consolidatedProjectTotal
   balanceVsBudgetPercent: number | null;
   savingsVsNextOffer: number | null;
   spreadHighestMinusLowest: number | null;

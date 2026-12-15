@@ -7,7 +7,7 @@ import {
   setDoc,
   updateDoc,
 } from "firebase/firestore";
-import { VendorQuote } from "../types";
+import { MaterialCategory, VendorQuote } from "../types";
 import { getFirebaseDb } from "./config";
 import { PROJECTS_COLLECTION } from "./projects";
 
@@ -25,6 +25,9 @@ export async function listVendors(projectId: string): Promise<VendorQuote[]> {
     const data = d.data();
     return {
       id: d.id,
+      ...(typeof data.category === "string" && data.category.trim().length > 0
+        ? { category: data.category as MaterialCategory }
+        : {}),
       name: String(data.name ?? "Vendor"),
       quoteDate: String(data.quoteDate ?? ""),
       freight: Number(data.freight ?? 0),
@@ -49,6 +52,7 @@ export async function upsertVendor(
   await setDoc(
     ref,
     {
+      ...(vendor.category ? { category: vendor.category } : {}),
       name: vendor.name,
       quoteDate: vendor.quoteDate,
       freight: vendor.freight,

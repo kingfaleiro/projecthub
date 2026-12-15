@@ -139,9 +139,15 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     return <AuthLoadingSplash label={t("nav.openingApp")} />;
   }
 
-  const urlProjectId = pathname === "/project" ? searchParams.get("id") : null;
+  const isProjectRoute =
+    pathname === "/project" || pathname === "/project/import";
+  const urlProjectId = isProjectRoute ? searchParams.get("id") : null;
   const activeTab =
-    pathname === "/project" ? searchParams.get("tab") ?? "overview" : null;
+    pathname === "/project"
+      ? searchParams.get("tab") ?? "overview"
+      : pathname === "/project/import"
+        ? "materials"
+        : null;
 
   const activeProject =
     (urlProjectId ? projects.find((p) => p.id === urlProjectId) : null) ??

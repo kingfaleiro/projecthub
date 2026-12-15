@@ -24,6 +24,7 @@ rules_version = '2';
 //   - equipmentFuelBudget: number (required, >= 0) - Equipment & fuel budget amount
 //   - ownerId: string (required, == request.auth.uid on create, IMMUTABLE on update)
 //   - selectedQuoteItemIds: list (required, max 1000 string entries) - Selected material IDs
+//   - selectedVendorByCategory: map (optional, max 30 entries, MaterialCategory 1..80 chars -> vendorId 1..128 chars) - Selected vendor per material category
 //   - status: string (required, enum: 'active' | 'review' | 'awarded' | 'archived')
 //   - createdAt: timestamp | string (optional, 1..64 chars if string, IMMUTABLE on update)
 //   - updatedAt: timestamp | string (optional, 1..64 chars if string)
@@ -46,6 +47,7 @@ rules_version = '2';
 // Document ID: {vendorId}
 // Parent Requirement: projects/{projectId} must exist and belong to request.auth.uid
 // Fields:
+//   - category: string (optional, 1..80 chars) - Scopes vendor quote & freight to a material category
 //   - name: string (required, 1..120 chars) - Vendor display name
 //   - quoteDate: string (required, 0..30 chars) - Quote date string
 //   - freight: number (required, >= 0) - Freight cost
@@ -184,6 +186,21 @@ service cloud.firestore {
                isNullableNonNegativeNumber(pricesVal[pricesVal.keys()[0]])));
     }
 
+    // Validate optional selectedVendorByCategory map: map with at most maxKeys entries
+    // and valid spot-checked entry (MaterialCategory -> vendorId)
+    function isOptionalSelectedVendorMap(data, field, maxKeys) {
+      return !(field in data) ||
+             (data[field] is map &&
+              data[field].size() <= maxKeys &&
+              (data[field].size() == 0 ||
+               (data[field].keys()[0] is string &&
+                data[field].keys()[0].size() >= 1 &&
+                data[field].keys()[0].size() <= 80 &&
+                data[field][data[field].keys()[0]] is string &&
+                data[field][data[field].keys()[0]].size() >= 1 &&
+                data[field][data[field].keys()[0]].size() <= 128)));
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
@@ -219,6 +236,7 @@ service cloud.firestore {
         'equipmentFuelBudget',
         'ownerId',
         'selectedQuoteItemIds',
+        'selectedVendorByCategory',
         'status',
         'createdAt',
         'updatedAt'
@@ -242,6 +260,7 @@ service cloud.firestore {
              isNonNegativeNumber(data.equipmentFuelBudget) &&
              validStringLength(data, 'ownerId', 1, 128) &&
              isValidIdList(data.selectedQuoteItemIds, 1000) &&
+             isOptionalSelectedVendorMap(data, 'selectedVendorByCategory', 30) &&
              data.status is string &&
              data.status in validStatuses &&
              isOptionalTimestampOrString(data, 'createdAt') &&
@@ -285,6 +304,7 @@ service cloud.firestore {
 
     function isValidVendor(data) {
       let allowedFields = [
+        'category',
         'name',
         'quoteDate',
         'freight',
@@ -301,6 +321,7 @@ service cloud.firestore {
 
       return hasOnlyAllowedFields(allowedFields) &&
              hasRequiredFields(requiredFields) &&
+             isOptionalStringLength(data, 'category', 1, 80) &&
              validStringLength(data, 'name', 1, 120) &&
              validStringLength(data, 'quoteDate', 0, 30) &&
              isNonNegativeNumber(data.freight) &&

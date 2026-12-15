@@ -11,7 +11,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { Project, ProjectStatus } from "../types";
+import { MaterialCategory, Project, ProjectStatus } from "../types";
 import { getFirebaseDb } from "./config";
 import { listMaterials } from "./materials";
 import { listVendors } from "./vendors";
@@ -26,6 +26,7 @@ export interface ProjectDocData {
   ownerId: string;
   status: ProjectStatus;
   selectedQuoteItemIds: string[];
+  selectedVendorByCategory?: Partial<Record<MaterialCategory, string>>;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -64,6 +65,11 @@ export async function listProjectsByOwner(ownerId: string): Promise<Project[]> {
         selectedQuoteItemIds: Array.isArray(data.selectedQuoteItemIds)
           ? data.selectedQuoteItemIds
           : [],
+        selectedVendorByCategory:
+          data.selectedVendorByCategory &&
+          typeof data.selectedVendorByCategory === "object"
+            ? data.selectedVendorByCategory
+            : {},
         materials,
         vendors,
         createdAt: String(data.createdAt ?? new Date().toISOString()),
@@ -98,6 +104,11 @@ export async function getProjectById(projectId: string): Promise<Project | null>
     selectedQuoteItemIds: Array.isArray(data.selectedQuoteItemIds)
       ? data.selectedQuoteItemIds
       : [],
+    selectedVendorByCategory:
+      data.selectedVendorByCategory &&
+      typeof data.selectedVendorByCategory === "object"
+        ? data.selectedVendorByCategory
+        : {},
     materials,
     vendors,
     createdAt: String(data.createdAt ?? new Date().toISOString()),

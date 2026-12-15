@@ -11,6 +11,7 @@ import React, {
 } from "react";
 import { User } from "firebase/auth";
 import {
+  MaterialCategory,
   MaterialItem,
   Project,
   ProjectStatus,
@@ -87,6 +88,7 @@ interface AppContextValue {
         | "location"
         | "status"
         | "selectedQuoteItemIds"
+        | "selectedVendorByCategory"
       >
     >
   ) => void;
@@ -102,7 +104,11 @@ interface AppContextValue {
   ) => void;
   removeMaterial: (projectId: string, materialId: string) => void;
   replaceMaterials: (projectId: string, materials: MaterialItem[]) => void;
-  addVendor: (projectId: string, name?: string) => void;
+  addVendor: (
+    projectId: string,
+    name?: string,
+    category?: MaterialCategory
+  ) => void;
   updateVendor: (
     projectId: string,
     vendorId: string,
@@ -116,6 +122,11 @@ interface AppContextValue {
   ) => void;
   removeVendor: (projectId: string, vendorId: string) => void;
   setSelectedQuoteItems: (projectId: string, itemIds: string[]) => void;
+  setCategoryChosenVendor: (
+    projectId: string,
+    category: MaterialCategory,
+    vendorId: string | null
+  ) => void;
   resetDemoData: () => void;
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (name: string, email: string, password: string) => Promise<void>;
@@ -288,12 +299,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const id = `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const ownerId = firebaseUser?.uid ?? DEMO_USER_ID;
 
-      const defaultVendors: VendorQuote[] = [
-        { id: `${id}_v1`, name: "Kamco", quoteDate: "", freight: 0, prices: {} },
-        { id: `${id}_v2`, name: "Shrewsbury", quoteDate: "", freight: 0, prices: {} },
-        { id: `${id}_v3`, name: "Northbridge", quoteDate: "", freight: 0, prices: {} },
-      ];
-
       const newProject: Project = {
         id,
         name: input.name.trim(),
@@ -304,8 +309,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ownerId,
         status: input.status ?? "active",
         selectedQuoteItemIds: [],
+        selectedVendorByCategory: {},
         materials: [],
-        vendors: defaultVendors,
+        vendors: [],
         createdAt: now,
         updatedAt: now,
       };
@@ -321,8 +327,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ownerId: newProject.ownerId,
           status: newProject.status,
           selectedQuoteItemIds: [],
+          selectedVendorByCategory: {},
         });
-        await Promise.all(defaultVendors.map((v) => upsertVendor(id, v)));
       }
 
       return newProject;
@@ -343,6 +349,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           | "location"
           | "status"
           | "selectedQuoteItemIds"
+          | "selectedVendorByCategory"
         >
       >
     ) => {
@@ -496,14 +503,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addVendor = useCallback(
-    (projectId: string, name?: string) => {
+    (projectId: string, name?: string, category?: MaterialCategory) => {
       const targetProject = projectsRef.current.find((p) => p.id === projectId);
       if (!targetProject) return;
+
+      const sameScopeCount = category
+        ? targetProject.vendors.filter((v) => v.category === category).length
+        : targetProject.vendors.length;
 
       const id = `ven_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const newVendor: VendorQuote = {
         id,
-        name: name?.trim() || `Fornecedor ${targetProject.vendors.length + 1}`,
+        ...(category ? { category } : {}),
+        name: name?.trim() || `Fornecedor ${sameScopeCount + 1}`,
         quoteDate: new Date().toISOString().slice(0, 10),
         freight: 0,
         prices: {},
@@ -597,12 +609,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const removeVendor = useCallback(
     (projectId: string, vendorId: string) => {
+      const targetProject = projectsRef.current.find((p) => p.id === projectId);
+      let nextSelectedMap:
+        | Partial<Record<MaterialCategory, string>>
+        | undefined;
+      let changedSelectedMap = false;
+
+      if (targetProject?.selectedVendorByCategory) {
+        const cleaned: Partial<Record<MaterialCategory, string>> = {};
+        for (const [cat, vId] of Object.entries(
+          targetProject.selectedVendorByCategory
+        )) {
+          if (vId === vendorId) {
+            changedSelectedMap = true;
+          } else if (vId) {
+            cleaned[cat as MaterialCategory] = vId;
+          }
+        }
+        if (changedSelectedMap) nextSelectedMap = cleaned;
+      }
+
       setProjects((prev) =>
         prev.map((p) =>
           p.id === projectId
             ? {
                 ...p,
                 vendors: p.vendors.filter((v) => v.id !== vendorId),
+                ...(changedSelectedMap
+                  ? { selectedVendorByCategory: nextSelectedMap }
+                  : {}),
                 updatedAt: new Date().toISOString(),
               }
             : p
@@ -610,6 +645,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       if (!isDemoMode && firebaseUser) {
         deleteVendorDoc(projectId, vendorId).catch(console.error);
+        if (changedSelectedMap && nextSelectedMap) {
+          updateProjectDoc(projectId, {
+            selectedVendorByCategory: nextSelectedMap,
+          }).catch(console.error);
+        }
       }
     },
     [firebaseUser, isDemoMode]
@@ -618,6 +658,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setSelectedQuoteItems = useCallback(
     (projectId: string, itemIds: string[]) => {
       updateProject(projectId, { selectedQuoteItemIds: itemIds });
+    },
+    [updateProject]
+  );
+
+  const setCategoryChosenVendor = useCallback(
+    (
+      projectId: string,
+      category: MaterialCategory,
+      vendorId: string | null
+    ) => {
+      const targetProject = projectsRef.current.find((p) => p.id === projectId);
+      if (!targetProject) return;
+      const next: Partial<Record<MaterialCategory, string>> = {
+        ...(targetProject.selectedVendorByCategory ?? {}),
+      };
+      if (vendorId) {
+        next[category] = vendorId;
+      } else {
+        delete next[category];
+      }
+      updateProject(projectId, { selectedVendorByCategory: next });
     },
     [updateProject]
   );
@@ -717,6 +778,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateVendorPrice,
     removeVendor,
     setSelectedQuoteItems,
+    setCategoryChosenVendor,
     resetDemoData,
     signInEmail,
     signUpEmail,

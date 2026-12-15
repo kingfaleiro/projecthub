@@ -72,7 +72,7 @@ export function buildHealthSegments(
       label: pendingLabel,
       count: pendingCount,
       percent: pct(pendingCount),
-      barClass: "bg-slate-300 dark:bg-slate-600",
+      barClass: "bg-slate-400 dark:bg-slate-500",
       dotClass: "bg-slate-400 dark:bg-slate-500",
       detail: `${analytics.statusCounts["No final qty"]} No final qty • ${analytics.statusCounts["No MBT qty"]} No MBT qty`,
     },
@@ -94,25 +94,28 @@ export function ProjectHealthBar({
   return (
     <div className={cn("relative", className)}>
       <div
+        role="group"
+        aria-label={t("dashboard.healthTitle")}
         className={cn(
-          "relative flex w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#1F2937]",
-          size === "sm" ? "h-1.5" : "h-2.5"
+          "relative flex w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800",
+          size === "sm" ? "h-2" : "h-2.5"
         )}
         onMouseLeave={() => setHoveredKey(null)}
       >
         {analytics.totalItems === 0 ? (
-          <div className="h-full w-full bg-slate-200/70 dark:bg-[#1F2937]" />
+          <div className="h-full w-full bg-slate-200/80 dark:bg-slate-800" />
         ) : (
           activeSegments.map((seg) => (
-            <div
+            <button
               key={seg.key}
+              type="button"
               style={{ width: `${seg.percent}%` }}
               onMouseEnter={() => setHoveredKey(seg.key)}
               onFocus={() => setHoveredKey(seg.key)}
-              tabIndex={0}
+              onBlur={() => setHoveredKey(null)}
               aria-label={`${seg.label}: ${seg.count} (${seg.percent.toFixed(1)}%)`}
               className={cn(
-                "h-full transition-opacity duration-150 first:rounded-l-full last:rounded-r-full cursor-pointer",
+                "h-full transition-opacity duration-150 first:rounded-l-full last:rounded-r-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-inset cursor-pointer",
                 seg.barClass,
                 hoveredKey && hoveredKey !== seg.key
                   ? "opacity-45"
@@ -126,12 +129,17 @@ export function ProjectHealthBar({
       {hovered && (
         <div
           role="tooltip"
-          className="pointer-events-none absolute -top-2 left-1/2 z-30 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-900 shadow-sm dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC]"
+          className="pointer-events-none absolute -top-2 left-1/2 z-30 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-900 shadow-[var(--shadow-popover)] dark:border-slate-700 dark:bg-[#111827] dark:text-[#F8FAFC]"
         >
           <div className="flex items-center gap-1.5 font-semibold">
-            <span className={cn("h-2 w-2 rounded-full", hovered.dotClass)} />
+            <span
+              className={cn("h-2 w-2 rounded-full", hovered.dotClass)}
+              aria-hidden="true"
+            />
             <span>{hovered.label}</span>
-            <span className="text-slate-400">•</span>
+            <span className="text-slate-400" aria-hidden="true">
+              •
+            </span>
             <span className="tabular-nums">
               {hovered.count}{" "}
               {hovered.count === 1 ? t("common.item") : t("common.items")} (
@@ -139,7 +147,7 @@ export function ProjectHealthBar({
             </span>
           </div>
           {hovered.detail && (
-            <div className="mt-0.5 text-[10px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+            <div className="mt-0.5 text-[11px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
               {hovered.detail}
             </div>
           )}
@@ -147,31 +155,37 @@ export function ProjectHealthBar({
       )}
 
       {showLegend && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
           {segments.map((seg) => (
             <button
               key={seg.key}
               type="button"
+              disabled={seg.count === 0}
               onMouseEnter={() => seg.count > 0 && setHoveredKey(seg.key)}
               onMouseLeave={() => setHoveredKey(null)}
+              onFocus={() => seg.count > 0 && setHoveredKey(seg.key)}
+              onBlur={() => setHoveredKey(null)}
               className={cn(
-                "inline-flex items-center gap-1.5 transition-opacity",
+                "inline-flex items-center gap-1.5 rounded px-1 py-0.5 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]",
                 seg.count === 0
-                  ? "opacity-50"
+                  ? "cursor-default opacity-55"
                   : hoveredKey && hoveredKey !== seg.key
-                    ? "opacity-50"
-                    : "opacity-100"
+                    ? "cursor-pointer opacity-50"
+                    : "cursor-pointer opacity-100"
               )}
             >
-              <span className={cn("h-2 w-2 rounded-full", seg.dotClass)} />
-              <span className="text-slate-600 dark:text-[#94A3B8]">
+              <span
+                className={cn("h-2 w-2 shrink-0 rounded-full", seg.dotClass)}
+                aria-hidden="true"
+              />
+              <span className="text-slate-700 dark:text-slate-300">
                 {seg.label}
               </span>
               <span className="font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
                 {seg.count}
               </span>
               {analytics.totalItems > 0 && (
-                <span className="text-slate-400 dark:text-slate-500 tabular-nums">
+                <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                   ({Math.round(seg.percent)}%)
                 </span>
               )}

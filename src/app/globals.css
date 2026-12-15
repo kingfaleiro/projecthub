@@ -9,37 +9,91 @@
 }
 
 :root {
+  /* Core Surfaces */
   --bg-canvas: #F8FAFC;
   --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #F1F5F9;
+  --bg-surface-elevated: #FFFFFF;
+
+  /* Borders */
   --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  /* Typography (WCAG AA compliant on light canvas & surfaces) */
   --text-primary: #0F172A;
-  --text-secondary: #64748B;
-  --brand-primary: #3B82F6;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  /* Brand & Focus */
+  --brand-primary: #2563EB;
+  --brand-primary-action: #3B82F6;
   --brand-primary-hover: #2563EB;
+  --brand-soft: rgba(59, 130, 246, 0.1);
   --accent-tech: #0891B2;
+  --focus-ring: #2563EB;
+
+  /* Semantic Statuses */
+  --status-success: #047857;
+  --status-warning: #B45309;
+  --status-danger: #BE123C;
+  --status-info: #0E7490;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.03);
+  --shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -6px rgba(15, 23, 42, 0.08);
+  --shadow-dialog: 0 20px 40px -12px rgba(15, 23, 42, 0.22);
+
+  /* Charts */
   --chart-grid: #E2E8F0;
-  --chart-axis: #64748B;
+  --chart-axis: #475569;
   --chart-tooltip-bg: #FFFFFF;
-  --chart-tooltip-border: #E2E8F0;
+  --chart-tooltip-border: #CBD5E1;
   --chart-tooltip-text: #0F172A;
-  --chart-cursor: rgba(241, 245, 249, 0.8);
+  --chart-cursor: rgba(241, 245, 249, 0.85);
 }
 
 .dark {
+  /* Core Surfaces */
   --bg-canvas: #090D16;
   --bg-surface: #111827;
+  --bg-surface-subtle: #0F172A;
+  --bg-surface-elevated: #161F32;
+
+  /* Borders */
   --border-subtle: #1F2937;
+  --border-strong: #334155;
+
+  /* Typography (WCAG AA compliant on dark surfaces) */
   --text-primary: #F8FAFC;
-  --text-secondary: #94A3B8;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  /* Brand & Focus */
   --brand-primary: #3B82F6;
+  --brand-primary-action: #3B82F6;
   --brand-primary-hover: #2563EB;
+  --brand-soft: rgba(59, 130, 246, 0.18);
   --accent-tech: #22D3EE;
+  --focus-ring: #60A5FA;
+
+  /* Semantic Statuses */
+  --status-success: #34D399;
+  --status-warning: #FBBF24;
+  --status-danger: #FB7185;
+  --status-info: #22D3EE;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-popover: 0 12px 28px -6px rgba(0, 0, 0, 0.55);
+  --shadow-dialog: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+
+  /* Charts */
   --chart-grid: #1F2937;
   --chart-axis: #94A3B8;
   --chart-tooltip-bg: #111827;
-  --chart-tooltip-border: #1F2937;
+  --chart-tooltip-border: #334155;
   --chart-tooltip-text: #F8FAFC;
-  --chart-cursor: rgba(31, 41, 55, 0.55);
+  --chart-cursor: rgba(31, 41, 55, 0.65);
 }
 
 html {
@@ -74,10 +128,16 @@ h1, h2, h3, h4, .font-display {
   font-variant-numeric: tabular-nums;
 }
 
+/* Accessible keyboard focus indicator fallback */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 /* Crisp subtle scrollbars for high-density tables */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -94,9 +154,18 @@ h1, h2, h3, h4, .font-display {
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #1F2937;
+  background: #334155;
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #475569;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

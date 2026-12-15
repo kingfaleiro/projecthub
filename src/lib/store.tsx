@@ -63,6 +63,8 @@ interface AppContextValue {
   firebaseReady: boolean;
   isDemoMode: boolean;
   syncError: string | null;
+  syncStatus: "idle" | "saving" | "saved" | "error";
+  clearSyncError: () => void;
   user: {
     uid: string;
     email: string;
@@ -96,19 +98,22 @@ interface AppContextValue {
   addMaterial: (
     projectId: string,
     material?: Partial<Omit<MaterialItem, "id" | "sortOrder">>
-  ) => void;
+  ) => Promise<boolean>;
   updateMaterial: (
     projectId: string,
     materialId: string,
     patch: Partial<Omit<MaterialItem, "id">>
   ) => void;
-  removeMaterial: (projectId: string, materialId: string) => void;
-  replaceMaterials: (projectId: string, materials: MaterialItem[]) => void;
+  removeMaterial: (projectId: string, materialId: string) => Promise<boolean>;
+  replaceMaterials: (
+    projectId: string,
+    materials: MaterialItem[]
+  ) => Promise<boolean>;
   addVendor: (
     projectId: string,
     name?: string,
     category?: MaterialCategory
-  ) => void;
+  ) => Promise<boolean>;
   updateVendor: (
     projectId: string,
     vendorId: string,
@@ -120,7 +125,7 @@ interface AppContextValue {
     itemId: string,
     unitPrice: number | null
   ) => void;
-  removeVendor: (projectId: string, vendorId: string) => void;
+  removeVendor: (projectId: string, vendorId: string) => Promise<boolean>;
   setSelectedQuoteItems: (projectId: string, itemIds: string[]) => void;
   setCategoryChosenVendor: (
     projectId: string,
@@ -170,6 +175,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   projectsRef.current = projects;
   const [isLoading, setIsLoading] = useState(true);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [pendingWrites, setPendingWrites] = useState(0);
+  const [hasSaved, setHasSaved] = useState(false);
+
+  const clearSyncError = useCallback(() => setSyncError(null), []);
+
+  const trackWrite = useCallback(async <T,>(promise: Promise<T>): Promise<boolean> => {
+    setPendingWrites((c) => c + 1);
+    setSyncError(null);
+    try {
+      await promise;
+      setHasSaved(true);
+      return true;
+    } catch {
+      setSyncError("Could not save changes to Cloud Firestore.");
+      return false;
+    } finally {
+      setPendingWrites((c) => Math.max(0, c - 1));
+    }
+  }, []);
+
+  const syncStatus: "idle" | "saving" | "saved" | "error" =
+    pendingWrites > 0
+      ? "saving"
+      : syncError
+        ? "error"
+        : hasSaved
+          ? "saved"
+          : "idle";
 
   const isAuthenticated = Boolean(firebaseUser);
   const isDemoMode = !firebaseReady;
@@ -363,11 +396,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const { location: _ignoreLocation, ...firestorePatch } = patch;
         void _ignoreLocation;
         if (Object.keys(firestorePatch).length > 0) {
-          updateProjectDoc(projectId, firestorePatch).catch(console.error);
+          void trackWrite(updateProjectDoc(projectId, firestorePatch));
         }
       }
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const deleteProject = useCallback(
@@ -381,12 +414,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addMaterial = useCallback(
-    (
+    async (
       projectId: string,
       material?: Partial<Omit<MaterialItem, "id" | "sortOrder">>
-    ) => {
+    ): Promise<boolean> => {
       const targetProject = projectsRef.current.find((p) => p.id === projectId);
-      if (!targetProject) return;
+      if (!targetProject) return false;
 
       const id = `mat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const nextOrder =
@@ -418,10 +451,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (!isDemoMode && firebaseUser) {
-        upsertMaterial(projectId, createdItem).catch(console.error);
+        return trackWrite(upsertMaterial(projectId, createdItem));
       }
+      setHasSaved(true);
+      return true;
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const updateMaterial = useCallback(
@@ -443,18 +478,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
       );
       if (!isDemoMode && firebaseUser) {
-        updateMaterialFields(projectId, materialId, patch).catch(console.error);
+        void trackWrite(updateMaterialFields(projectId, materialId, patch));
+      } else {
+        setHasSaved(true);
       }
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const removeMaterial = useCallback(
-    (projectId: string, materialId: string) => {
+    async (projectId: string, materialId: string): Promise<boolean> => {
       const targetProject = projectsRef.current.find((p) => p.id === projectId);
       const nextSelectedIds = targetProject
         ? targetProject.selectedQuoteItemIds.filter((id) => id !== materialId)
         : [];
+
+      if (!isDemoMode && firebaseUser) {
+        const deleted = await trackWrite(
+          deleteMaterialDoc(projectId, materialId)
+        );
+        if (!deleted) return false;
+        if (targetProject) {
+          await trackWrite(
+            updateProjectDoc(projectId, {
+              selectedQuoteItemIds: nextSelectedIds,
+            })
+          );
+        }
+      } else {
+        setHasSaved(true);
+      }
 
       setProjects((prev) =>
         prev.map((p) => {
@@ -474,20 +527,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         })
       );
-      if (!isDemoMode && firebaseUser) {
-        deleteMaterialDoc(projectId, materialId).catch(console.error);
-        if (targetProject) {
-          updateProjectDoc(projectId, {
-            selectedQuoteItemIds: nextSelectedIds,
-          }).catch(console.error);
-        }
-      }
+      return true;
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const replaceMaterials = useCallback(
-    (projectId: string, materials: MaterialItem[]) => {
+    async (projectId: string, materials: MaterialItem[]): Promise<boolean> => {
+      if (!isDemoMode && firebaseUser) {
+        const saved = await trackWrite(
+          batchUpsertMaterials(projectId, materials)
+        );
+        if (!saved) return false;
+      } else {
+        setHasSaved(true);
+      }
+
       setProjects((prev) =>
         prev.map((p) =>
           p.id === projectId
@@ -495,17 +550,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : p
         )
       );
-      if (!isDemoMode && firebaseUser) {
-        batchUpsertMaterials(projectId, materials).catch(console.error);
-      }
+      return true;
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const addVendor = useCallback(
-    (projectId: string, name?: string, category?: MaterialCategory) => {
+    async (
+      projectId: string,
+      name?: string,
+      category?: MaterialCategory
+    ): Promise<boolean> => {
       const targetProject = projectsRef.current.find((p) => p.id === projectId);
-      if (!targetProject) return;
+      if (!targetProject) return false;
 
       const sameScopeCount = category
         ? targetProject.vendors.filter((v) => v.category === category).length
@@ -533,10 +590,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         )
       );
       if (!isDemoMode && firebaseUser) {
-        upsertVendor(projectId, newVendor).catch(console.error);
+        return trackWrite(upsertVendor(projectId, newVendor));
       }
+      setHasSaved(true);
+      return true;
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const updateVendor = useCallback(
@@ -566,10 +625,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
       );
       if (!isDemoMode && firebaseUser) {
-        upsertVendor(projectId, updatedVendor).catch(console.error);
+        void trackWrite(upsertVendor(projectId, updatedVendor));
+      } else {
+        setHasSaved(true);
       }
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const updateVendorPrice = useCallback(
@@ -599,16 +660,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         })
       );
       if (!isDemoMode && firebaseUser) {
-        updateVendorPriceDoc(projectId, vendorId, itemId, unitPrice).catch(
-          console.error
+        void trackWrite(
+          updateVendorPriceDoc(projectId, vendorId, itemId, unitPrice)
         );
+      } else {
+        setHasSaved(true);
       }
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const removeVendor = useCallback(
-    (projectId: string, vendorId: string) => {
+    async (projectId: string, vendorId: string): Promise<boolean> => {
       const targetProject = projectsRef.current.find((p) => p.id === projectId);
       let nextSelectedMap:
         | Partial<Record<MaterialCategory, string>>
@@ -629,6 +692,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (changedSelectedMap) nextSelectedMap = cleaned;
       }
 
+      if (!isDemoMode && firebaseUser) {
+        const deleted = await trackWrite(deleteVendorDoc(projectId, vendorId));
+        if (!deleted) return false;
+        if (changedSelectedMap && nextSelectedMap) {
+          await trackWrite(
+            updateProjectDoc(projectId, {
+              selectedVendorByCategory: nextSelectedMap,
+            })
+          );
+        }
+      } else {
+        setHasSaved(true);
+      }
+
       setProjects((prev) =>
         prev.map((p) =>
           p.id === projectId
@@ -643,16 +720,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : p
         )
       );
-      if (!isDemoMode && firebaseUser) {
-        deleteVendorDoc(projectId, vendorId).catch(console.error);
-        if (changedSelectedMap && nextSelectedMap) {
-          updateProjectDoc(projectId, {
-            selectedVendorByCategory: nextSelectedMap,
-          }).catch(console.error);
-        }
-      }
+      return true;
     },
-    [firebaseUser, isDemoMode]
+    [firebaseUser, isDemoMode, trackWrite]
   );
 
   const setSelectedQuoteItems = useCallback(
@@ -762,6 +832,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     firebaseReady,
     isDemoMode,
     syncError,
+    syncStatus,
+    clearSyncError,
     user: activeUser,
     updateUserProfile,
     getProject,

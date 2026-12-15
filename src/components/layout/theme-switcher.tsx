@@ -29,17 +29,19 @@ export function ThemeSwitcher({ collapsed = false }: ThemeSwitcherProps) {
 
   if (collapsed) {
     const idx = options.findIndex((o) => o.id === current);
+    const activeOpt = options[idx >= 0 ? idx : 0];
     const next = options[(idx + 1) % options.length];
-    const ActiveIcon = options[idx >= 0 ? idx : 0].icon;
+    const ActiveIcon = activeOpt.icon;
 
     return (
       <button
         type="button"
         onClick={() => setTheme(next.id)}
-        title={`${options[idx >= 0 ? idx : 0].label}`}
-        className="flex h-8 w-full items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] cursor-pointer"
+        title={`${t("theme.label")}: ${activeOpt.label}`}
+        aria-label={`${t("theme.label")}: ${activeOpt.label}`}
+        className="flex h-9 w-full items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] cursor-pointer"
       >
-        <ActiveIcon className="h-3.5 w-3.5" />
+        <ActiveIcon className="h-4 w-4" aria-hidden="true" />
       </button>
     );
   }
@@ -48,7 +50,7 @@ export function ThemeSwitcher({ collapsed = false }: ThemeSwitcherProps) {
     <div
       role="radiogroup"
       aria-label={t("theme.label")}
-      className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-[#1F2937] dark:bg-[#090D16]"
+      className="grid grid-cols-3 gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-[#090D16]"
     >
       {options.map((opt) => {
         const Icon = opt.icon;
@@ -61,16 +63,17 @@ export function ThemeSwitcher({ collapsed = false }: ThemeSwitcherProps) {
             aria-checked={active}
             onClick={() => setTheme(opt.id)}
             className={cn(
-              "flex items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+              "flex min-h-7 items-center justify-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
               active
-                ? "border border-slate-200 bg-white text-slate-900 dark:border-[#3B82F6]/40 dark:bg-[#111827] dark:text-[#F8FAFC]"
-                : "text-slate-500 hover:text-slate-800 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
+                ? "border border-slate-200 bg-white text-slate-900 shadow-xs dark:border-[#3B82F6]/45 dark:bg-[#111827] dark:text-[#F8FAFC]"
+                : "text-slate-600 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
             )}
           >
             <Icon
+              aria-hidden="true"
               className={cn(
-                "h-3 w-3 shrink-0",
-                active ? "text-[#3B82F6] dark:text-[#22D3EE]" : ""
+                "h-3.5 w-3.5 shrink-0",
+                active ? "text-[#2563EB] dark:text-[#22D3EE]" : ""
               )}
             />
             <span>{opt.label}</span>

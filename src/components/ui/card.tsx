@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-slate-200 bg-white text-slate-900 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC]",
+        "rounded-xl border border-slate-200/90 bg-white text-slate-900 shadow-[var(--shadow-card)] dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC]",
         className
       )}
       {...props}
@@ -49,7 +49,7 @@ export function CardDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-xs text-slate-500 dark:text-[#94A3B8]", className)}
+      className={cn("text-xs text-slate-600 dark:text-[#94A3B8]", className)}
       {...props}
     />
   );

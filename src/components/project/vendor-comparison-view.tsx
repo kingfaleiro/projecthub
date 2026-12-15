@@ -2,16 +2,24 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   Award,
   Check,
   CheckCircle2,
+  CircleDashed,
+  Clock,
   DownloadCloud,
+  Info,
   Layers,
   ListChecks,
+  Loader2,
   Lock,
+  MinusCircle,
+  MoveHorizontal,
   Plus,
   RotateCcw,
+  Scale,
   Split,
   Trash2,
   TrendingUp,
@@ -22,15 +30,22 @@ import {
   MaterialCategory,
   Project,
   ProjectAnalytics,
+  VendorQuote,
+  VendorSummary,
 } from "@/lib/types";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { formatCurrency, formatNumber } from "@/lib/format";
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
-import { VendorStatusBadge } from "@/components/ui/status-badges";
+import {
+  EmptyState,
+  InlineBanner,
+  KpiCard,
+  MissingValue,
+} from "@/components/ui/state-feedback";
 import { cn } from "@/lib/utils";
 
 interface VendorComparisonViewProps {
@@ -54,12 +69,18 @@ export function VendorComparisonView({
     removeVendor,
     setSelectedQuoteItems,
     setCategoryChosenVendor,
+    syncStatus,
+    isDemoMode,
   } = useAppStore();
 
   const [activeTab, setActiveTab] = useState<ActiveVendorTab>(
     initialCategory ?? "summary"
   );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    tone: "success" | "error" | "warning";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (initialCategory) {
@@ -89,6 +110,10 @@ export function VendorComparisonView({
       next.add(item.id);
     }
     setSelectedQuoteItems(project.id, Array.from(next));
+    setFeedback({
+      tone: "success",
+      text: t("vendors.importedEligibleSuccess"),
+    });
   };
 
   const handleClearCategorySelection = (cat: CategoryQuoteAnalytics) => {
@@ -107,11 +132,28 @@ export function VendorComparisonView({
     setSelectedQuoteItems(project.id, Array.from(next));
   };
 
-  const parsePriceInput = (raw: string): number | null => {
-    const trimmed = raw.trim();
-    if (trimmed === "") return null;
-    const num = Number(trimmed);
-    return Number.isFinite(num) && num >= 0 ? num : null;
+  const handleAddVendor = async (category: MaterialCategory) => {
+    setFeedback(null);
+    const ok = await addVendor(project.id, undefined, category);
+    if (ok) {
+      setFeedback({ tone: "success", text: t("vendors.vendorAddedSuccess") });
+    } else {
+      setFeedback({ tone: "error", text: t("nav.syncErrorTip") });
+    }
+  };
+
+  const handleRemoveVendor = async (vendorId: string): Promise<boolean> => {
+    setFeedback(null);
+    const ok = await removeVendor(project.id, vendorId);
+    if (ok) {
+      setFeedback({
+        tone: "success",
+        text: t("vendors.vendorDeletedSuccess"),
+      });
+    } else {
+      setFeedback({ tone: "error", text: t("vendors.vendorDeleteError") });
+    }
+    return ok;
   };
 
   const isConsolidatedBalancePositive =
@@ -129,21 +171,38 @@ export function VendorComparisonView({
 
   return (
     <div className="space-y-4">
+      {feedback && (
+        <InlineBanner
+          tone={feedback.tone}
+          onDismiss={() => setFeedback(null)}
+          dismissLabel={t("common.dismiss")}
+        >
+          {feedback.text}
+        </InlineBanner>
+      )}
+
       {/* Category Navigation Bar */}
-      <div className="rounded-xl border border-slate-200 bg-white p-2.5 dark:border-[#1F2937] dark:bg-[#111827]">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-[var(--shadow-card)] dark:border-[#1F2937] dark:bg-[#111827]">
+        <div
+          role="tablist"
+          aria-label={t("a11y.categoryTabs")}
+          className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
+        >
           {/* Consolidated Project Summary Pill */}
           <button
             type="button"
+            role="tab"
+            aria-selected={effectiveTab === "summary"}
+            title={`${analytics.quotedCategoriesCount}/${analytics.activeCategoriesCount} ${t("vendors.categoriesQuotedLabel")}`}
             onClick={() => setActiveTab("summary")}
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer",
+              "inline-flex min-h-8 shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
               effectiveTab === "summary"
-                ? "bg-[#3B82F6] text-white shadow-xs"
-                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-[#1F2937]"
+                ? "bg-[#2563EB] text-white shadow-xs"
+                : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-[#1F2937]"
             )}
           >
-            <Layers className="h-3.5 w-3.5" />
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t("vendors.summaryTab")}</span>
             <span
               className={cn(
@@ -154,57 +213,96 @@ export function VendorComparisonView({
               )}
             >
               {analytics.quotedCategoriesCount}/
-              {analytics.activeCategoriesCount}
+              {analytics.activeCategoriesCount} {t("vendors.categoriesWord")}
             </span>
           </button>
 
           {analytics.categoryAnalytics.length > 0 && (
-            <div className="mx-1 hidden h-5 w-px bg-slate-200 dark:bg-[#1F2937] sm:block" />
+            <div
+              aria-hidden="true"
+              className="mx-1 hidden h-5 w-px bg-slate-200 dark:bg-[#1F2937] sm:block"
+            />
           )}
 
-          {/* Individual Category Pills */}
+          {/* Individual Category Pills with Semantic Icons (4 explicit states) */}
           {analytics.categoryAnalytics.map((cat) => {
             const isActive = effectiveTab === cat.category;
+            const hasNoEligible = cat.eligibleItems.length === 0;
             const hasChosen = cat.chosenVendor !== null;
             const hasPending =
               !hasChosen &&
               cat.vendorSummaries.some((v) => v.quotedItemsCount > 0);
+            const statusText = hasNoEligible
+              ? t("vendors.catNoEligible")
+              : hasChosen
+                ? t("vendors.completeShort")
+                : hasPending
+                  ? t("vendors.catInProgress")
+                  : t("vendors.catReadyToQuote");
 
             return (
               <button
                 key={cat.category}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
+                title={`${cat.category} — ${statusText} (${cat.selectedItems.length} ${t("vendors.itemsSelectedLabel")} ${cat.eligibleItems.length} ${t("vendors.pickerEligible")})`}
                 onClick={() => setActiveTab(cat.category)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all cursor-pointer",
+                  "inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
                   isActive
-                    ? "bg-[#3B82F6] text-white shadow-xs"
-                    : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-300 dark:hover:bg-[#1F2937]"
+                    ? "bg-[#2563EB] text-white shadow-xs"
+                    : "border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-200 dark:hover:bg-[#1F2937]"
                 )}
               >
-                <span
-                  className={cn(
-                    "h-2 w-2 shrink-0 rounded-full",
-                    hasChosen
-                      ? isActive
-                        ? "bg-emerald-300"
-                        : "bg-emerald-500"
-                      : hasPending
-                        ? isActive
-                          ? "bg-amber-300"
-                          : "bg-amber-500"
-                        : isActive
-                          ? "bg-white/40"
-                          : "bg-slate-300 dark:bg-slate-600"
-                  )}
-                />
+                {hasNoEligible ? (
+                  <MinusCircle
+                    aria-hidden="true"
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      isActive
+                        ? "text-white/65"
+                        : "text-slate-400 dark:text-slate-500"
+                    )}
+                  />
+                ) : hasChosen ? (
+                  <CheckCircle2
+                    aria-hidden="true"
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      isActive
+                        ? "text-emerald-200"
+                        : "text-emerald-600 dark:text-emerald-400"
+                    )}
+                  />
+                ) : hasPending ? (
+                  <Clock
+                    aria-hidden="true"
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      isActive
+                        ? "text-amber-200"
+                        : "text-amber-600 dark:text-amber-400"
+                    )}
+                  />
+                ) : (
+                  <CircleDashed
+                    aria-hidden="true"
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0",
+                      isActive
+                        ? "text-blue-200"
+                        : "text-[#2563EB] dark:text-[#22D3EE]"
+                    )}
+                  />
+                )}
                 <span>{cat.category}</span>
                 <span
                   className={cn(
                     "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
                     isActive
                       ? "bg-white/20 text-white"
-                      : "bg-slate-100 text-slate-500 dark:bg-[#1F2937] dark:text-[#94A3B8]"
+                      : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                   )}
                 >
                   {cat.selectedItems.length}/{cat.eligibleItems.length}
@@ -222,145 +320,194 @@ export function VendorComparisonView({
         <div className="space-y-4">
           {/* 4 Consolidated KPI Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card
-              className={cn(
+            <KpiCard
+              tone={
                 analytics.consolidatedProjectTotal !== null
-                  ? "border-emerald-200 bg-emerald-50/30 dark:border-emerald-500/30 dark:bg-emerald-500/10"
-                  : ""
-              )}
-            >
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                    {t("vendors.consolidatedTotalLabel")}
-                  </span>
-                  <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                </div>
-                {analytics.consolidatedProjectTotal !== null ? (
-                  <>
-                    <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                      <span className="text-xl font-bold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-                        {formatCurrency(analytics.consolidatedProjectTotal)}
-                      </span>
-                      <Badge variant="success">
-                        {analytics.quotedCategoriesCount}/
-                        {analytics.activeCategoriesCount}{" "}
-                        {t("vendors.categoriesWord")}
-                      </Badge>
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                      {t("dashboard.materialsLabel")}{" "}
-                      {formatCurrency(
-                        analytics.consolidatedMaterialsSubtotal ?? 0
-                      )}{" "}
-                      • {t("dashboard.freightLabel")}{" "}
-                      {formatCurrency(analytics.consolidatedFreightTotal ?? 0)}
-                    </p>
-                  </>
+                  ? "success"
+                  : "default"
+              }
+              label={t("vendors.consolidatedTotalLabel")}
+              infoTip={t("kpiTip.overviewConsolidated")}
+              icon={
+                <Award
+                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+              }
+              value={
+                analytics.consolidatedProjectTotal !== null ? (
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                      {formatCurrency(analytics.consolidatedProjectTotal)}
+                    </span>
+                    <Badge variant="success">
+                      {analytics.quotedCategoriesCount}/
+                      {analytics.activeCategoriesCount}{" "}
+                      {t("vendors.categoriesQuotedLabel")}
+                    </Badge>
+                  </div>
                 ) : (
-                  <>
-                    <div className="mt-2 text-lg font-semibold text-slate-400 dark:text-slate-500">
-                      —
-                    </div>
-                    <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                      {t("vendors.consolidatedEmpty")}
-                    </p>
-                  </>
-                )}
-              </CardContent>
-            </Card>
+                  <MissingValue
+                    size="kpi"
+                    showIcon
+                    label={t("state.awaitingQuotes")}
+                    tooltip={t("vendors.consolidatedEmpty")}
+                  />
+                )
+              }
+              meta={
+                analytics.consolidatedProjectTotal !== null ? (
+                  <span className="tabular-nums">
+                    {t("dashboard.materialsLabel")}{" "}
+                    {formatCurrency(
+                      analytics.consolidatedMaterialsSubtotal ?? 0
+                    )}{" "}
+                    • {t("dashboard.freightLabel")}{" "}
+                    {formatCurrency(analytics.consolidatedFreightTotal ?? 0)}
+                  </span>
+                ) : (
+                  t("vendors.consolidatedEmpty")
+                )
+              }
+            />
 
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                    {t("vendors.balanceLabel")}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                    <Wallet className="h-3.5 w-3.5" />
-                    {formatCurrency(analytics.totalBudget)}
-                  </span>
-                </div>
-                <div
-                  className={cn(
-                    "mt-2 text-xl font-bold tabular-nums",
-                    analytics.balanceVsBudget === null
-                      ? "text-slate-400 dark:text-slate-500"
-                      : isConsolidatedBalancePositive
+            <KpiCard
+              label={t("vendors.balanceLabel")}
+              infoTip={t("kpiTip.portfolioBalance")}
+              icon={
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-[#94A3B8] tabular-nums">
+                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                  {formatCurrency(analytics.totalBudget)}
+                </span>
+              }
+              value={
+                analytics.balanceVsBudget !== null ? (
+                  <div
+                    className={cn(
+                      "text-2xl font-bold tracking-tight tabular-nums",
+                      isConsolidatedBalancePositive
                         ? "text-emerald-700 dark:text-emerald-400"
                         : "text-rose-700 dark:text-rose-400"
-                  )}
-                >
-                  {analytics.balanceVsBudget !== null
-                    ? `${analytics.balanceVsBudget > 0 ? "+" : ""}${formatCurrency(analytics.balanceVsBudget)}`
-                    : "—"}
-                </div>
-                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                  {analytics.balanceVsBudgetPercent !== null
-                    ? `${Math.abs(analytics.balanceVsBudgetPercent).toFixed(1)}% ${isConsolidatedBalancePositive ? t("portfolio.underBudget") : t("portfolio.overBudget")}`
-                    : t("vendors.balanceEmpty")}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                    {t("vendors.consolidatedSavingsLabel")}
-                  </span>
-                  <TrendingUp className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
-                </div>
-                <div
-                  className={cn(
-                    "mt-2 text-xl font-bold tabular-nums",
-                    analytics.consolidatedSavingsVsNextOffer === null
-                      ? "text-slate-400 dark:text-slate-500"
-                      : analytics.consolidatedSavingsVsNextOffer >= 0
+                    )}
+                  >
+                    {analytics.balanceVsBudget > 0 ? "+" : ""}
+                    {formatCurrency(analytics.balanceVsBudget)}
+                  </div>
+                ) : (
+                  <MissingValue
+                    size="kpi"
+                    showIcon
+                    label={t("state.pendingQuote")}
+                    tooltip={t("vendors.balanceEmpty")}
+                  />
+                )
+              }
+              meta={
+                analytics.balanceVsBudgetPercent !== null ? (
+                  <span
+                    className={cn(
+                      "font-medium tabular-nums",
+                      isConsolidatedBalancePositive
                         ? "text-emerald-700 dark:text-emerald-400"
                         : "text-rose-700 dark:text-rose-400"
-                  )}
-                >
-                  {analytics.consolidatedSavingsVsNextOffer !== null
-                    ? formatCurrency(analytics.consolidatedSavingsVsNextOffer)
-                    : "—"}
-                </div>
-                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                  {t("vendors.consolidatedSavingsDesc")}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-cyan-200/90 bg-cyan-50/30 dark:border-cyan-500/30 dark:bg-cyan-500/10">
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
-                    {t("vendors.consolidatedSplitLabel")}
+                    )}
+                  >
+                    {Math.abs(analytics.balanceVsBudgetPercent).toFixed(1)}%{" "}
+                    {isConsolidatedBalancePositive
+                      ? t("portfolio.underBudget")
+                      : t("portfolio.overBudget")}
                   </span>
-                  <Split className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
-                </div>
-                <div className="mt-2 text-xl font-bold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-                  {analytics.consolidatedSplitOrderTotal !== null
-                    ? formatCurrency(analytics.consolidatedSplitOrderTotal)
-                    : "—"}
-                </div>
-                <p className="mt-1.5 text-[11px] text-slate-600 dark:text-[#22D3EE]/90 tabular-nums">
+                ) : (
+                  t("vendors.balanceEmpty")
+                )
+              }
+            />
+
+            <KpiCard
+              label={t("vendors.consolidatedSavingsLabel")}
+              infoTip={t("kpiTip.overviewSavings")}
+              icon={
+                <TrendingUp
+                  className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+                  aria-hidden="true"
+                />
+              }
+              value={
+                analytics.consolidatedSavingsVsNextOffer !== null ? (
+                  <div
+                    className={cn(
+                      "text-2xl font-bold tracking-tight tabular-nums",
+                      analytics.consolidatedSavingsVsNextOffer >= 0
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-700 dark:text-rose-400"
+                    )}
+                  >
+                    {formatCurrency(analytics.consolidatedSavingsVsNextOffer)}
+                  </div>
+                ) : (
+                  <MissingValue
+                    size="kpi"
+                    showIcon
+                    label={t("state.needsTwoQuotes")}
+                    tooltip={t("vendors.consolidatedSavingsDesc")}
+                  />
+                )
+              }
+              meta={t("vendors.consolidatedSavingsDesc")}
+            />
+
+            <KpiCard
+              tone="info"
+              label={t("vendors.consolidatedSplitLabel")}
+              infoTip={t("kpiTip.vendorSplit")}
+              icon={
+                <Split
+                  className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+                  aria-hidden="true"
+                />
+              }
+              value={
+                analytics.consolidatedSplitOrderTotal !== null ? (
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                      {formatCurrency(analytics.consolidatedSplitOrderTotal)}
+                    </span>
+                    {analytics.splitOrderPricedCount <
+                      analytics.splitOrderSelectedCount && (
+                      <Badge variant="warning" className="text-[10px]">
+                        {t("vendors.partialBadge")}
+                      </Badge>
+                    )}
+                  </div>
+                ) : (
+                  <MissingValue
+                    size="kpi"
+                    showIcon
+                    label={t("state.noUnitPrices")}
+                    tooltip={t("vendors.splitUnavailableHint")}
+                  />
+                )
+              }
+              meta={
+                <span className="tabular-nums">
                   {analytics.splitOrderSavingsVsLowestVendor !== null ? (
                     <>
                       {t("vendors.splitSavingsPrefix")}{" "}
-                      <strong>
+                      <strong className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                         {formatCurrency(
                           analytics.splitOrderSavingsVsLowestVendor
                         )}
                       </strong>{" "}
                       {t("vendors.splitSavingsSuffix")}
                     </>
-                  ) : (
+                  ) : analytics.splitOrderPricedCount > 0 ? (
                     `${analytics.splitOrderPricedCount} ${t("common.of")} ${analytics.splitOrderSelectedCount} ${t("vendors.splitPricedSuffix")}`
+                  ) : (
+                    t("vendors.splitUnavailableHint")
                   )}
-                </p>
-              </CardContent>
-            </Card>
+                </span>
+              }
+            />
           </div>
 
           {/* Budget Utilization Strip */}
@@ -369,10 +516,10 @@ export function VendorComparisonView({
               <Card>
                 <CardContent className="p-4">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
                       {t("vendors.budgetProgressTitle")}
                     </span>
-                    <span className="text-slate-500 dark:text-[#94A3B8]">
+                    <span className="text-slate-600 dark:text-[#94A3B8]">
                       <strong className="text-slate-900 dark:text-[#F8FAFC]">
                         {formatCurrency(analytics.consolidatedProjectTotal)}
                       </strong>{" "}
@@ -385,7 +532,14 @@ export function VendorComparisonView({
                       %)
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-[#1F2937]">
+                  <div
+                    role="progressbar"
+                    aria-valuenow={budgetUtilizationPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={t("vendors.budgetProgressTitle")}
+                    className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-800"
+                  >
                     <div
                       className={cn(
                         "h-full rounded-full transition-all",
@@ -402,51 +556,69 @@ export function VendorComparisonView({
 
           {/* Category Breakdown Summary Table */}
           <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-[#1F2937] dark:bg-[#090D16]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-4 py-3 dark:border-[#1F2937] dark:bg-[#0D1321]">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
                   {t("vendors.categoryBreakdownTitle")}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
                   {t("vendors.categoryBreakdownDesc")}
                 </p>
               </div>
+              {analytics.categoryAnalytics.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 xl:hidden dark:text-[#94A3B8]">
+                  <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("state.scrollTableHint")}
+                </span>
+              )}
             </div>
 
             {analytics.categoryAnalytics.length === 0 ? (
-              <div className="px-6 py-12 text-center text-sm text-slate-500 dark:text-[#94A3B8]">
-                {t("vendors.noCategoriesYet")}
+              <div className="p-5">
+                <EmptyState
+                  compact
+                  icon={<Scale className="h-5 w-5" aria-hidden="true" />}
+                  title={t("vendors.categoryBreakdownTitle")}
+                  description={t("vendors.noCategoriesYet")}
+                />
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[940px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]">
-                      <th className="px-4 py-2.5">
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]">
+                      <th
+                        scope="col"
+                        className="sticky left-0 z-10 min-w-[145px] bg-slate-50 px-4 py-2.5 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.06)] sm:min-w-[180px] dark:bg-[#0D1321]"
+                      >
                         {t("vendors.colCategory")}
                       </th>
-                      <th className="px-3 py-2.5 text-center">
+                      <th
+                        scope="col"
+                        title={`${t("vendors.itemsSelectedLabel")} ${t("vendors.pickerEligible")}`}
+                        className="px-3 py-2.5 text-center"
+                      >
                         {t("vendors.colItemsQuoted")}
                       </th>
-                      <th className="px-3 py-2.5 text-center">
+                      <th scope="col" className="px-3 py-2.5 text-center">
                         {t("vendors.colVendorsStatus")}
                       </th>
-                      <th className="px-3 py-2.5">
+                      <th scope="col" className="px-3 py-2.5">
                         {t("vendors.colChosenVendor")}
                       </th>
-                      <th className="px-3 py-2.5 text-right">
+                      <th scope="col" className="px-3 py-2.5 text-right">
                         {t("vendors.colMaterials")}
                       </th>
-                      <th className="px-3 py-2.5 text-right">
+                      <th scope="col" className="px-3 py-2.5 text-right">
                         {t("vendors.colFreight")}
                       </th>
-                      <th className="px-3 py-2.5 text-right">
+                      <th scope="col" className="px-3 py-2.5 text-right">
                         {t("vendors.colCategoryTotal")}
                       </th>
-                      <th className="px-3 py-2.5 text-right">
+                      <th scope="col" className="px-3 py-2.5 text-right">
                         {t("vendors.colSavings")}
                       </th>
-                      <th className="px-4 py-2.5 text-right">
+                      <th scope="col" className="px-4 py-2.5 text-right">
                         {t("portfolio.colAction")}
                       </th>
                     </tr>
@@ -454,41 +626,59 @@ export function VendorComparisonView({
                   <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
                     {analytics.categoryAnalytics.map((cat) => {
                       const chosen = cat.chosenVendor;
+                      const hasNoEligible = cat.eligibleItems.length === 0;
+                      const hasPending =
+                        !chosen &&
+                        cat.vendorSummaries.some((v) => v.quotedItemsCount > 0);
                       return (
                         <tr
                           key={cat.category}
-                          className="transition-colors hover:bg-slate-50 dark:hover:bg-[#1F2937]/40"
+                          className="group bg-white transition-colors hover:bg-slate-50/90 dark:bg-[#111827] dark:hover:bg-[#182234]"
                         >
-                          <td className="px-4 py-3">
+                          <td className="sticky left-0 z-10 bg-white px-4 py-3 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.05)] group-hover:bg-slate-50 dark:bg-[#111827] dark:group-hover:bg-[#182234]">
                             <button
                               type="button"
                               onClick={() => setActiveTab(cat.category)}
-                              className="flex items-center gap-2 font-semibold text-slate-900 hover:text-[#3B82F6] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE] cursor-pointer"
+                              className="flex items-center gap-2 rounded font-semibold text-slate-900 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE] cursor-pointer"
                             >
-                              <span
-                                className={cn(
-                                  "h-2 w-2 rounded-full",
-                                  chosen
-                                    ? "bg-emerald-500"
-                                    : cat.vendorSummaries.some(
-                                          (v) => v.quotedItemsCount > 0
-                                        )
-                                      ? "bg-amber-500"
-                                      : "bg-slate-300 dark:bg-slate-600"
-                                )}
-                              />
-                              {cat.category}
+                              {hasNoEligible ? (
+                                <MinusCircle
+                                  className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                                  aria-hidden="true"
+                                />
+                              ) : chosen ? (
+                                <CheckCircle2
+                                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                  aria-hidden="true"
+                                />
+                              ) : hasPending ? (
+                                <Clock
+                                  className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <CircleDashed
+                                  className="h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-[#22D3EE]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span>{cat.category}</span>
                             </button>
                           </td>
 
-                          <td className="px-3 py-3 text-center font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                          <td className="px-3 py-3 text-center font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {cat.selectedItems.length}/
-                            {cat.eligibleItems.length}
+                            {cat.eligibleItems.length}{" "}
+                            <span className="font-sans text-[10px] text-slate-500 dark:text-slate-400">
+                              {t("common.items")}
+                            </span>
                           </td>
 
                           <td className="px-3 py-3 text-center tabular-nums">
                             {cat.vendors.length === 0 ? (
-                              <span className="text-slate-400">0</span>
+                              <Badge variant="default">
+                                {t("state.noVendors")}
+                              </Badge>
                             ) : (
                               <Badge
                                 variant={
@@ -512,40 +702,73 @@ export function VendorComparisonView({
                                 </span>
                                 {cat.selectionMode === "manual" ? (
                                   <Badge variant="cobalt">
-                                    <Lock className="h-3 w-3" />
+                                    <Lock
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
                                     {t("vendors.badgeManual")}
                                   </Badge>
                                 ) : (
                                   <Badge variant="success">
-                                    <Award className="h-3 w-3" />
+                                    <Award
+                                      className="h-3 w-3"
+                                      aria-hidden="true"
+                                    />
                                     {t("vendors.badgeAuto")}
                                   </Badge>
                                 )}
                                 {chosen.status !== "Complete" && (
                                   <Badge variant="warning">
-                                    {chosen.completionPercent}%
+                                    {t("vendors.partialBadge")} (
+                                    {chosen.completionPercent}%)
                                   </Badge>
                                 )}
                               </div>
+                            ) : hasNoEligible ? (
+                              <MissingValue
+                                label={t("vendors.catNoEligible")}
+                              />
+                            ) : hasPending ? (
+                              <Badge variant="warning">
+                                <Clock
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                                {t("vendors.catInProgress")}
+                              </Badge>
                             ) : (
-                              <span className="text-slate-400 dark:text-slate-500">
-                                {t("vendors.awaitingCategoryQuote")}
-                              </span>
+                              <Badge variant="cobalt">
+                                <CircleDashed
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                                {t("vendors.catReadyToQuote")}
+                              </Badge>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                            {chosen ? (
+                              formatCurrency(chosen.itemsSubtotal)
+                            ) : (
+                              <MissingValue label={t("state.pending")} />
                             )}
                           </td>
 
                           <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                            {chosen
-                              ? formatCurrency(chosen.itemsSubtotal)
-                              : "—"}
-                          </td>
-
-                          <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-600 dark:text-[#94A3B8]">
-                            {chosen ? formatCurrency(chosen.freight) : "—"}
+                            {chosen ? (
+                              formatCurrency(chosen.freight)
+                            ) : (
+                              <MissingValue label={t("state.pending")} />
+                            )}
                           </td>
 
                           <td className="px-3 py-3 text-right font-mono font-semibold tabular-nums text-slate-900 dark:text-[#F8FAFC]">
-                            {chosen ? formatCurrency(chosen.totalQuote) : "—"}
+                            {chosen ? (
+                              formatCurrency(chosen.totalQuote)
+                            ) : (
+                              <MissingValue label={t("state.pending")} />
+                            )}
                           </td>
 
                           <td className="px-3 py-3 text-right font-mono tabular-nums">
@@ -555,14 +778,17 @@ export function VendorComparisonView({
                                   "font-medium",
                                   cat.savingsVsNextOffer >= 0
                                     ? "text-emerald-700 dark:text-emerald-400"
-                                    : "text-rose-600 dark:text-rose-400"
+                                    : "text-rose-700 dark:text-rose-400"
                                 )}
                               >
                                 {cat.savingsVsNextOffer > 0 ? "+" : ""}
                                 {formatCurrency(cat.savingsVsNextOffer)}
                               </span>
                             ) : (
-                              <span className="text-slate-400">—</span>
+                              <MissingValue
+                                label={t("state.needsTwoShort")}
+                                tooltip={t("vendors.spreadEmpty")}
+                              />
                             )}
                           </td>
 
@@ -576,7 +802,10 @@ export function VendorComparisonView({
                               {chosen
                                 ? t("vendors.openCategory")
                                 : t("vendors.quoteCategory")}
-                              <ArrowRight className="h-3 w-3" />
+                              <ArrowRight
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
                             </Button>
                           </td>
                         </tr>
@@ -589,14 +818,14 @@ export function VendorComparisonView({
                       <tr>
                         <td
                           colSpan={4}
-                          className="px-4 py-3 text-xs uppercase tracking-wider text-slate-700 dark:text-slate-200"
+                          className="px-4 py-3 text-xs uppercase tracking-wider text-slate-800 dark:text-slate-200"
                         >
                           {t("vendors.grandTotalRow")} (
                           {analytics.quotedCategoriesCount}/
                           {analytics.activeCategoriesCount}{" "}
-                          {t("vendors.categoriesWord")})
+                          {t("vendors.categoriesQuotedLabel")})
                         </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-800 dark:text-slate-200">
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-slate-900 dark:text-slate-200">
                           {formatCurrency(
                             analytics.consolidatedMaterialsSubtotal ?? 0
                           )}
@@ -610,11 +839,16 @@ export function VendorComparisonView({
                           {formatCurrency(analytics.consolidatedProjectTotal)}
                         </td>
                         <td className="px-3 py-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                          {analytics.consolidatedSavingsVsNextOffer !== null
-                            ? formatCurrency(
-                                analytics.consolidatedSavingsVsNextOffer
-                              )
-                            : "—"}
+                          {analytics.consolidatedSavingsVsNextOffer !== null ? (
+                            formatCurrency(
+                              analytics.consolidatedSavingsVsNextOffer
+                            )
+                          ) : (
+                            <MissingValue
+                              label={t("state.needsTwoShort")}
+                              tooltip={t("vendors.spreadEmpty")}
+                            />
+                          )}
                         </td>
                         <td className="px-4 py-3" />
                       </tr>
@@ -637,6 +871,8 @@ export function VendorComparisonView({
           selectedSet={selectedSet}
           pickerOpen={pickerOpen}
           setPickerOpen={setPickerOpen}
+          syncStatus={syncStatus}
+          isDemoMode={isDemoMode}
           onImportAllEligible={() =>
             handleImportAllCategoryEligible(activeCategoryData)
           }
@@ -644,16 +880,14 @@ export function VendorComparisonView({
             handleClearCategorySelection(activeCategoryData)
           }
           onToggleItem={toggleItemSelection}
-          onAddVendor={() =>
-            addVendor(project.id, undefined, activeCategoryData.category)
-          }
+          onAddVendor={() => handleAddVendor(activeCategoryData.category)}
           onUpdateVendor={(vendorId, patch) =>
             updateVendor(project.id, vendorId, patch)
           }
           onUpdateVendorPrice={(vendorId, itemId, price) =>
             updateVendorPrice(project.id, vendorId, itemId, price)
           }
-          onRemoveVendor={(vendorId) => removeVendor(project.id, vendorId)}
+          onRemoveVendor={handleRemoveVendor}
           onSelectChosenVendor={(vendorId) =>
             setCategoryChosenVendor(
               project.id,
@@ -661,7 +895,9 @@ export function VendorComparisonView({
               vendorId
             )
           }
-          parsePriceInput={parsePriceInput}
+          onValidationError={(msg) =>
+            setFeedback(msg ? { tone: "warning", text: msg } : null)
+          }
         />
       )}
     </div>
@@ -674,6 +910,8 @@ interface CategoryComparisonSectionProps {
   selectedSet: Set<string>;
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
+  syncStatus: "idle" | "saving" | "saved" | "error";
+  isDemoMode: boolean;
   onImportAllEligible: () => void;
   onClearSelection: () => void;
   onToggleItem: (itemId: string) => void;
@@ -687,9 +925,9 @@ interface CategoryComparisonSectionProps {
     itemId: string,
     unitPrice: number | null
   ) => void;
-  onRemoveVendor: (vendorId: string) => void;
+  onRemoveVendor: (vendorId: string) => Promise<boolean>;
   onSelectChosenVendor: (vendorId: string | null) => void;
-  parsePriceInput: (raw: string) => number | null;
+  onValidationError: (msg: string | null) => void;
 }
 
 function CategoryComparisonSection({
@@ -697,6 +935,8 @@ function CategoryComparisonSection({
   selectedSet,
   pickerOpen,
   setPickerOpen,
+  syncStatus,
+  isDemoMode,
   onImportAllEligible,
   onClearSelection,
   onToggleItem,
@@ -705,9 +945,13 @@ function CategoryComparisonSection({
   onUpdateVendorPrice,
   onRemoveVendor,
   onSelectChosenVendor,
-  parsePriceInput,
+  onValidationError,
 }: CategoryComparisonSectionProps) {
   const { t } = useI18n();
+  const [vendorToDelete, setVendorToDelete] = useState<VendorQuote | null>(
+    null
+  );
+  const [isDeletingVendor, setIsDeletingVendor] = useState(false);
 
   const summaryByVendorId = useMemo(
     () => new Map(categoryData.vendorSummaries.map((v) => [v.vendorId, v])),
@@ -716,172 +960,315 @@ function CategoryComparisonSection({
 
   const chosen = categoryData.chosenVendor;
 
+  const handleUnitPriceChange = (
+    vendorId: string,
+    itemId: string,
+    raw: string
+  ) => {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      onValidationError(null);
+      onUpdateVendorPrice(vendorId, itemId, null);
+      return;
+    }
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num < 0) {
+      onValidationError(t("vendors.invalidPriceError"));
+      return;
+    }
+    onValidationError(null);
+    onUpdateVendorPrice(vendorId, itemId, num);
+  };
+
+  const handleFreightChange = (vendorId: string, raw: string) => {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      onValidationError(null);
+      onUpdateVendor(vendorId, { freight: 0 });
+      return;
+    }
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num < 0) {
+      onValidationError(t("vendors.invalidFreightError"));
+      return;
+    }
+    onValidationError(null);
+    onUpdateVendor(vendorId, { freight: num });
+  };
+
+  const handleConfirmDeleteVendor = async () => {
+    if (!vendorToDelete) return;
+    setIsDeletingVendor(true);
+    const ok = await onRemoveVendor(vendorToDelete.id);
+    setIsDeletingVendor(false);
+    if (ok) setVendorToDelete(null);
+  };
+
+  // Explicit 4-state vendor quote badge (distinguishing Pending 0/N vs Incomplete X/N vs Complete vs Awaiting items)
+  const renderVendorProgressBadge = (vSum: VendorSummary) => {
+    if (vSum.status === "Complete") {
+      return (
+        <Badge variant="success">
+          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>
+            Complete ({vSum.quotedItemsCount}/{vSum.totalEligibleItemsCount})
+          </span>
+        </Badge>
+      );
+    }
+    if (vSum.status === "Awaiting items") {
+      return (
+        <Badge variant="default">
+          <CircleDashed className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Awaiting items</span>
+        </Badge>
+      );
+    }
+    if (vSum.quotedItemsCount === 0) {
+      return (
+        <Badge variant="default">
+          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>
+            {t("vendors.statusPendingZero")} (0/{vSum.totalEligibleItemsCount})
+          </span>
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="warning">
+        <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span>
+          {t("vendors.statusIncomplete")} ({vSum.quotedItemsCount}/
+          {vSum.totalEligibleItemsCount})
+        </span>
+      </Badge>
+    );
+  };
+
+  const pricedCountForDeleteTarget = vendorToDelete
+    ? Object.values(vendorToDelete.prices).filter(
+        (p) => p !== null && p !== undefined && !Number.isNaN(p)
+      ).length
+    : 0;
+
   return (
     <div className="space-y-4">
       {/* Category KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card
-          className={cn(
+        <KpiCard
+          tone={
             chosen
               ? categoryData.selectionMode === "manual"
-                ? "border-[#3B82F6]/40 bg-blue-50/40 dark:border-[#3B82F6]/40 dark:bg-[#3B82F6]/10"
-                : "border-emerald-200 bg-emerald-50/30 dark:border-emerald-500/30 dark:bg-emerald-500/10"
-              : ""
-          )}
-        >
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {categoryData.selectionMode === "manual"
-                  ? t("vendors.chosenManualLabel")
-                  : t("vendors.winnerLabel")}
-              </span>
-              {categoryData.selectionMode === "manual" ? (
-                <Lock className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
-              ) : (
-                <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              )}
-            </div>
-            {chosen ? (
-              <>
-                <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                  <span className="text-xl font-bold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-                    {formatCurrency(chosen.totalQuote)}
-                  </span>
-                  <Badge
-                    variant={
-                      categoryData.selectionMode === "manual"
-                        ? "cobalt"
-                        : "success"
-                    }
-                  >
-                    {chosen.name}
-                  </Badge>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                  <span>
-                    {categoryData.completeVendors.length}{" "}
-                    {t("vendors.completeQuotes")} •{" "}
-                    {t("vendors.freightIncluded")} (
-                    {formatCurrency(chosen.freight)})
-                  </span>
-                  {categoryData.selectionMode === "manual" && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectChosenVendor(null)}
-                      className="inline-flex items-center gap-1 font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      {t("vendors.resetAuto")}
-                    </button>
-                  )}
-                </div>
-              </>
+                ? "cobalt"
+                : "success"
+              : "default"
+          }
+          label={
+            categoryData.selectionMode === "manual"
+              ? t("vendors.chosenManualLabel")
+              : t("vendors.winnerLabel")
+          }
+          infoTip={t("vendors.winnerCompleteRuleTip")}
+          icon={
+            categoryData.selectionMode === "manual" ? (
+              <Lock
+                className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+                aria-hidden="true"
+              />
             ) : (
-              <>
-                <div className="mt-2 text-lg font-semibold text-slate-400 dark:text-slate-500">
-                  —
-                </div>
-                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                  {t("vendors.winnerEmptyCategory")}
-                </p>
-              </>
-            )}
-          </CardContent>
-        </Card>
+              <Award
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+            )
+          }
+          value={
+            chosen ? (
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                  {formatCurrency(chosen.totalQuote)}
+                </span>
+                <Badge
+                  variant={
+                    categoryData.selectionMode === "manual"
+                      ? "cobalt"
+                      : "success"
+                  }
+                >
+                  {chosen.name}
+                </Badge>
+                {chosen.status !== "Complete" && (
+                  <Badge
+                    variant="warning"
+                    title={t("vendors.incompleteChosenWarn")}
+                  >
+                    {t("vendors.partialBadge")} ({chosen.completionPercent}%)
+                  </Badge>
+                )}
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.awaitingQuotes")}
+                tooltip={t("vendors.winnerEmptyCategory")}
+              />
+            )
+          }
+          meta={
+            chosen ? (
+              <div className="flex flex-wrap items-center justify-between gap-1 tabular-nums">
+                <span>
+                  {categoryData.completeVendors.length}{" "}
+                  {t("vendors.completeQuotes")} • {t("vendors.freightIncluded")}{" "}
+                  ({formatCurrency(chosen.freight)})
+                </span>
+                {categoryData.selectionMode === "manual" && (
+                  <button
+                    type="button"
+                    onClick={() => onSelectChosenVendor(null)}
+                    className="inline-flex items-center gap-1 rounded font-sans font-medium text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE] cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    {t("vendors.resetAuto")}
+                  </button>
+                )}
+              </div>
+            ) : (
+              t("vendors.winnerEmptyCategory")
+            )
+          }
+        />
 
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("vendors.spreadLabel")}
+        <KpiCard
+          label={t("vendors.spreadLabel")}
+          infoTip={t("kpiTip.vendorSpread")}
+          icon={
+            <TrendingUp
+              className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+              aria-hidden="true"
+            />
+          }
+          value={
+            categoryData.spreadHighestMinusLowest !== null ? (
+              <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                {formatCurrency(categoryData.spreadHighestMinusLowest)}
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.needsTwoQuotes")}
+                tooltip={t("vendors.spreadEmpty")}
+              />
+            )
+          }
+          meta={
+            categoryData.highestCompleteQuote &&
+            categoryData.lowestCompleteQuote &&
+            categoryData.completeVendors.length >= 2 ? (
+              <span className="tabular-nums">
+                {t("vendors.highestPrefix")}{" "}
+                {categoryData.highestCompleteQuote.name} (
+                {formatCurrency(categoryData.highestCompleteQuote.totalQuote)})
               </span>
-              <TrendingUp className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
-            </div>
-            <div className="mt-2 text-xl font-bold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-              {categoryData.spreadHighestMinusLowest !== null
-                ? formatCurrency(categoryData.spreadHighestMinusLowest)
-                : "—"}
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {categoryData.highestCompleteQuote &&
-              categoryData.lowestCompleteQuote &&
-              categoryData.completeVendors.length >= 2 ? (
-                <>
-                  {t("vendors.highestPrefix")}{" "}
-                  {categoryData.highestCompleteQuote.name} (
-                  {formatCurrency(categoryData.highestCompleteQuote.totalQuote)}
-                  )
-                </>
-              ) : (
-                t("vendors.spreadEmpty")
-              )}
-            </p>
-          </CardContent>
-        </Card>
+            ) : (
+              t("vendors.spreadEmpty")
+            )
+          }
+        />
 
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("dashboard.kpiSavings")}
-              </span>
-              <Award className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div
-              className={cn(
-                "mt-2 text-xl font-bold tabular-nums",
-                categoryData.savingsVsNextOffer === null
-                  ? "text-slate-400 dark:text-slate-500"
-                  : categoryData.savingsVsNextOffer >= 0
+        <KpiCard
+          label={t("dashboard.kpiSavings")}
+          infoTip={t("kpiTip.overviewSavings")}
+          icon={
+            <Award
+              className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+          }
+          value={
+            categoryData.savingsVsNextOffer !== null ? (
+              <div
+                className={cn(
+                  "text-2xl font-bold tracking-tight tabular-nums",
+                  categoryData.savingsVsNextOffer >= 0
                     ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-rose-600 dark:text-rose-400"
-              )}
-            >
-              {categoryData.savingsVsNextOffer !== null
-                ? formatCurrency(categoryData.savingsVsNextOffer)
-                : "—"}
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-              {categoryData.completeVendors.length >= 2
-                ? t("vendors.savingsCategoryHint")
-                : t("vendors.spreadEmpty")}
-            </p>
-          </CardContent>
-        </Card>
+                    : "text-rose-700 dark:text-rose-400"
+                )}
+              >
+                {formatCurrency(categoryData.savingsVsNextOffer)}
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.needsTwoQuotes")}
+                tooltip={t("vendors.spreadEmpty")}
+              />
+            )
+          }
+          meta={
+            categoryData.completeVendors.length >= 2
+              ? t("vendors.savingsCategoryHint")
+              : t("vendors.spreadEmpty")
+          }
+        />
 
-        <Card className="border-cyan-200/90 bg-cyan-50/30 dark:border-cyan-500/30 dark:bg-cyan-500/10">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
-                {t("vendors.splitLabel")}
-              </span>
-              <Split className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
-            </div>
-            <div className="mt-2 text-xl font-bold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-              {categoryData.splitOrderTotal !== null
-                ? formatCurrency(categoryData.splitOrderTotal)
-                : "—"}
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-600 dark:text-[#22D3EE]/90 tabular-nums">
+        <KpiCard
+          tone="info"
+          label={t("vendors.splitLabel")}
+          infoTip={t("kpiTip.vendorSplit")}
+          icon={
+            <Split
+              className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+              aria-hidden="true"
+            />
+          }
+          value={
+            categoryData.splitOrderTotal !== null ? (
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                  {formatCurrency(categoryData.splitOrderTotal)}
+                </span>
+                {categoryData.splitOrderPricedCount <
+                  categoryData.splitOrderSelectedCount && (
+                  <Badge variant="warning" className="text-[10px]">
+                    {t("vendors.partialBadge")}
+                  </Badge>
+                )}
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.noUnitPrices")}
+                tooltip={t("vendors.splitUnavailableHint")}
+              />
+            )
+          }
+          meta={
+            <span className="tabular-nums">
               {categoryData.splitOrderSavingsVsChosen !== null ? (
                 <>
                   {t("vendors.splitSavingsPrefix")}{" "}
-                  <strong>
+                  <strong className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     {formatCurrency(categoryData.splitOrderSavingsVsChosen)}
                   </strong>{" "}
                   {t("vendors.splitSavingsSuffix")}
                 </>
-              ) : (
+              ) : categoryData.splitOrderPricedCount > 0 ? (
                 `${categoryData.splitOrderPricedCount} ${t("common.of")} ${categoryData.splitOrderSelectedCount} ${t("vendors.splitPricedSuffix")}`
+              ) : (
+                t("vendors.splitUnavailableHint")
               )}
-            </p>
-          </CardContent>
-        </Card>
+            </span>
+          }
+        />
       </div>
 
-      {/* Category Action Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-[#1F2937] dark:bg-[#111827] sm:flex-row sm:items-center sm:justify-between">
+      {/* Category Action Bar + Real Save Status */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200/90 bg-white p-3 shadow-[var(--shadow-card)] dark:border-[#1F2937] dark:bg-[#111827] lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="cobalt" className="py-1 text-xs">
             {categoryData.category}
@@ -892,7 +1279,7 @@ function CategoryComparisonSection({
             onClick={onImportAllEligible}
             disabled={categoryData.eligibleItems.length === 0}
           >
-            <DownloadCloud className="h-3.5 w-3.5" />
+            <DownloadCloud className="h-3.5 w-3.5" aria-hidden="true" />
             {t("vendors.importCategoryEligible")} (
             {categoryData.eligibleItems.length})
           </Button>
@@ -901,67 +1288,124 @@ function CategoryComparisonSection({
             size="sm"
             onClick={() => setPickerOpen(true)}
           >
-            <ListChecks className="h-3.5 w-3.5" />
+            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
             {t("vendors.selectItems")} ({categoryData.comparisonRows.length}/
-            {categoryData.eligibleItems.length})
+            {categoryData.eligibleItems.length} {t("common.items")})
           </Button>
         </div>
 
-        <Button variant="outline" size="sm" onClick={onAddVendor}>
-          <Plus className="h-3.5 w-3.5" />
-          {t("vendors.addVendorInCategory")} {categoryData.category}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {syncStatus === "saving" && (
+            <Badge variant="cobalt" role="status" aria-live="polite">
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+              {t("nav.syncSaving")}
+            </Badge>
+          )}
+          {syncStatus === "saved" && (
+            <Badge variant="success" role="status" aria-live="polite">
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              {isDemoMode ? t("nav.syncSavedLocal") : t("nav.syncSaved")}
+            </Badge>
+          )}
+          {syncStatus === "error" && (
+            <Badge variant="danger" role="alert">
+              <AlertCircle className="h-3 w-3" aria-hidden="true" />
+              {t("nav.syncError")}
+            </Badge>
+          )}
+
+          <Button variant="outline" size="sm" onClick={onAddVendor}>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("vendors.addVendorInCategory")} {categoryData.category}
+          </Button>
+        </div>
       </div>
+
+      {/* Explicit Criteria Strip + Narrow Viewport Scroll Hint */}
+      {categoryData.vendors.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/90 px-3.5 py-2 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-[#0D1321] dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5">
+            <Info
+              className="h-3.5 w-3.5 shrink-0 text-[#2563EB] dark:text-[#22D3EE]"
+              aria-hidden="true"
+            />
+            {t("vendors.rulesBanner")}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-slate-600 xl:hidden dark:text-[#94A3B8]">
+            <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("state.scrollTableHint")}
+          </span>
+        </div>
+      )}
 
       {/* Category Vendor Matrix */}
       <Card className="overflow-hidden">
         {categoryData.vendors.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
-            <p className="text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
-              {t("vendors.emptyCategoryVendorsTitle")} ({categoryData.category})
-            </p>
-            <p className="max-w-md text-xs text-slate-500 dark:text-[#94A3B8]">
-              {t("vendors.emptyCategoryVendorsDesc")}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button variant="primary" size="sm" onClick={onAddVendor}>
-                <Plus className="h-3.5 w-3.5" />
-                {t("vendors.addVendorInCategory")} {categoryData.category}
-              </Button>
-              {categoryData.eligibleItems.length > 0 &&
-                categoryData.comparisonRows.length === 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={onImportAllEligible}
-                  >
-                    <DownloadCloud className="h-3.5 w-3.5" />
-                    {t("vendors.importCategoryEligible")} (
-                    {categoryData.eligibleItems.length})
+          <div className="space-y-4 p-5">
+            <EmptyState
+              compact
+              icon={<Scale className="h-5 w-5" aria-hidden="true" />}
+              title={`${t("vendors.emptyCategoryVendorsTitle")} (${categoryData.category})`}
+              description={t("vendors.emptyCategoryVendorsDesc")}
+              actions={
+                <>
+                  <Button variant="primary" size="sm" onClick={onAddVendor}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("vendors.addVendorInCategory")} {categoryData.category}
                   </Button>
-                )}
-            </div>
+                  {categoryData.eligibleItems.length > 0 &&
+                    categoryData.comparisonRows.length === 0 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={onImportAllEligible}
+                      >
+                        <DownloadCloud
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        {t("vendors.importCategoryEligible")} (
+                        {categoryData.eligibleItems.length})
+                      </Button>
+                    )}
+                </>
+              }
+            />
+            <ol className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 text-xs text-slate-700 sm:grid-cols-3 dark:border-slate-800 dark:bg-[#090D16] dark:text-slate-300">
+              <li className="rounded-md bg-white px-3 py-2 shadow-xs dark:bg-[#111827]">
+                {t("vendors.guideStep1")}
+              </li>
+              <li className="rounded-md bg-white px-3 py-2 shadow-xs dark:bg-[#111827]">
+                {t("vendors.guideStep2")}
+              </li>
+              <li className="rounded-md bg-white px-3 py-2 shadow-xs dark:bg-[#111827]">
+                {t("vendors.guideStep3")}
+              </li>
+            </ol>
           </div>
         ) : (
           <div className="max-h-[calc(100vh-350px)] overflow-auto">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-[#111827]">
+              <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-[#0D1321]">
                 <tr className="border-b border-slate-200 dark:border-[#1F2937]">
                   <th
+                    scope="col"
                     rowSpan={2}
-                    className="sticky left-0 top-0 z-30 min-w-[240px] border-r border-slate-200 bg-slate-50 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]"
+                    className="sticky left-0 top-0 z-30 min-w-[175px] border-r border-slate-200 bg-slate-50 px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)] sm:min-w-[240px] dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
                     Quote Item
                   </th>
                   <th
+                    scope="col"
                     rowSpan={2}
-                    className="w-16 border-r border-slate-200 bg-slate-50 px-3 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]"
+                    className="w-16 border-r border-slate-200 bg-slate-50 px-3 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
                     Unit
                   </th>
                   <th
+                    scope="col"
                     rowSpan={2}
-                    className="w-20 border-r border-slate-200 bg-slate-50 px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]"
+                    className="w-20 border-r border-slate-200 bg-slate-50 px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
                     Qty
                   </th>
@@ -977,82 +1421,94 @@ function CategoryComparisonSection({
                     return (
                       <th
                         key={vendor.id}
+                        scope="colgroup"
                         colSpan={2}
                         className={cn(
-                          "min-w-[245px] border-r border-slate-200 px-3 py-2.5 align-top dark:border-[#1F2937]",
+                          "min-w-[260px] border-r border-slate-200 px-3 py-2.5 align-top dark:border-[#1F2937]",
                           isManualChosen
-                            ? "bg-blue-50/70 dark:bg-[#3B82F6]/10"
+                            ? "bg-blue-50 dark:bg-[#14233F]"
                             : isChosen
-                              ? "bg-emerald-50/70 dark:bg-emerald-500/10"
-                              : "bg-slate-50 dark:bg-[#111827]"
+                              ? "bg-emerald-50 dark:bg-[#0E2620]"
+                              : "bg-slate-50 dark:bg-[#0D1321]"
                         )}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <input
                             type="text"
                             value={vendor.name}
+                            aria-label={`${t("a11y.vendorName")}: ${vendor.name}`}
                             onChange={(e) =>
                               onUpdateVendor(vendor.id, {
                                 name: e.target.value,
                               })
                             }
-                            className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs font-semibold text-slate-900 hover:border-slate-300 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus:bg-[#090D16]"
+                            className="h-7 w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 text-xs font-semibold text-slate-900 hover:border-slate-300 focus-visible:border-[#2563EB] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus-visible:bg-[#090D16]"
                           />
                           <button
                             type="button"
-                            onClick={() => onRemoveVendor(vendor.id)}
+                            onClick={() => setVendorToDelete(vendor)}
                             title={t("vendors.removeVendor")}
-                            className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400 cursor-pointer"
+                            aria-label={`${t("vendors.removeVendor")}: ${vendor.name}`}
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-500 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 cursor-pointer"
                           >
-                            <Trash2 className="h-3 w-3" />
+                            <Trash2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
                           </button>
                         </div>
 
-                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
                           <input
                             type="date"
                             value={vendor.quoteDate}
+                            aria-label={`${t("a11y.quoteDateFor")} ${vendor.name}`}
                             onChange={(e) =>
                               onUpdateVendor(vendor.id, {
                                 quoteDate: e.target.value,
                               })
                             }
-                            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 focus:border-[#3B82F6] focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#94A3B8]"
+                            className="rounded border border-slate-300/90 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-300"
                           />
-                          {vSum && <VendorStatusBadge status={vSum.status} />}
+                          {vSum && renderVendorProgressBadge(vSum)}
                         </div>
 
                         {/* Optional Manual Chosen Vendor Toggle */}
                         <div className="mt-2 flex items-center justify-between gap-1.5">
                           <button
                             type="button"
+                            aria-pressed={isManualChosen}
                             onClick={() =>
                               onSelectChosenVendor(
                                 isManualChosen ? null : vendor.id
                               )
                             }
                             className={cn(
-                              "inline-flex w-full items-center justify-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors cursor-pointer",
+                              "inline-flex min-h-7 w-full items-center justify-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
                               isManualChosen
-                                ? "border-[#3B82F6] bg-[#3B82F6] text-white hover:bg-[#2563EB]"
+                                ? "border-[#2563EB] bg-[#2563EB] text-white hover:bg-[#1D4ED8]"
                                 : isChosen
-                                  ? "border-emerald-300 bg-emerald-100/80 text-emerald-800 hover:bg-emerald-200/70 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300"
-                                  : "border-slate-200 bg-white text-slate-600 hover:border-[#3B82F6] hover:text-[#3B82F6] dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#94A3B8] dark:hover:border-[#3B82F6] dark:hover:text-[#22D3EE]"
+                                  ? "border-emerald-300 bg-emerald-100/80 text-emerald-900 hover:bg-emerald-200/70 dark:border-emerald-500/45 dark:bg-emerald-500/20 dark:text-emerald-200"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-300 dark:hover:border-[#60A5FA] dark:hover:text-[#22D3EE]"
                             )}
                           >
                             {isManualChosen ? (
                               <>
-                                <Lock className="h-3 w-3" />
+                                <Lock className="h-3 w-3" aria-hidden="true" />
                                 {t("vendors.chosenManualBtn")}
                               </>
-                            ) : isAutoWinner && !categoryData.manualSelectedVendorId ? (
+                            ) : isAutoWinner &&
+                              !categoryData.manualSelectedVendorId ? (
                               <>
-                                <CheckCircle2 className="h-3 w-3" />
+                                <CheckCircle2
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
                                 {t("vendors.autoWinnerBtn")}
                               </>
                             ) : (
                               <>
-                                <Check className="h-3 w-3" />
+                                <Check className="h-3 w-3" aria-hidden="true" />
                                 {t("vendors.chooseVendorBtn")}
                               </>
                             )}
@@ -1063,26 +1519,34 @@ function CategoryComparisonSection({
                   })}
 
                   <th
+                    scope="col"
                     rowSpan={2}
-                    className="w-28 border-r border-slate-200 bg-slate-50 px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]"
+                    className="w-28 border-r border-slate-200 bg-slate-50 px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
                     Lowest Unit
                   </th>
                   <th
+                    scope="col"
                     rowSpan={2}
-                    className="min-w-[140px] bg-slate-50 px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:bg-[#111827] dark:text-[#94A3B8]"
+                    className="min-w-[145px] bg-slate-50 px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
                     Best Vendor
                   </th>
                 </tr>
 
-                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:border-[#1F2937] dark:bg-[#111827] dark:text-slate-500">
+                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-slate-300">
                   {categoryData.vendors.map((vendor) => (
                     <React.Fragment key={`${vendor.id}-sub`}>
-                      <th className="w-28 border-r border-slate-100 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#111827]">
+                      <th
+                        scope="col"
+                        className="w-28 border-r border-slate-200/80 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#0D1321]"
+                      >
                         Unit Price
                       </th>
-                      <th className="w-28 border-r border-slate-200 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#111827]">
+                      <th
+                        scope="col"
+                        className="w-32 border-r border-slate-200 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#0D1321]"
+                      >
                         Subtotal
                       </th>
                     </React.Fragment>
@@ -1095,110 +1559,160 @@ function CategoryComparisonSection({
                   <tr>
                     <td
                       colSpan={5 + categoryData.vendors.length * 2}
-                      className="px-6 py-12 text-center text-sm text-slate-500 dark:text-[#94A3B8]"
+                      className="px-6 py-12 text-center text-xs text-slate-600 dark:text-[#94A3B8]"
                     >
                       {t("vendors.emptyCategoryMatrix")}
                     </td>
                   </tr>
                 ) : (
-                  categoryData.comparisonRows.map((row) => (
-                    <tr
-                      key={row.item.id}
-                      className="hover:bg-slate-50/70 dark:hover:bg-[#1F2937]/40"
-                    >
-                      <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-4 py-2 font-medium text-slate-900 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC]">
-                        <div className="max-w-[270px] truncate">
-                          {row.item.quoteItem}
-                        </div>
-                        {row.item.finish && (
-                          <div className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
-                            {row.item.finish}
-                          </div>
-                        )}
-                      </td>
+                  categoryData.comparisonRows.map((row) => {
+                    const bestVendorDisplay =
+                      row.lowestVendorNames.length === 1
+                        ? row.lowestVendorNames[0]
+                        : row.lowestVendorNames.length > 1
+                          ? `${t("state.tiePrefix")} (${row.lowestVendorNames.join(", ")})`
+                          : null;
 
-                      <td className="border-r border-slate-200 px-3 py-2 text-center font-mono text-[11px] font-medium text-slate-600 dark:border-[#1F2937] dark:text-[#94A3B8]">
-                        {row.item.unit || "—"}
-                      </td>
-
-                      <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold text-slate-800 dark:border-[#1F2937] dark:text-slate-200 tabular-nums">
-                        {formatNumber(row.qty)}
-                      </td>
-
-                      {categoryData.vendors.map((vendor) => {
-                        const cell = row.vendorCells[vendor.id];
-                        return (
-                          <React.Fragment key={`${row.item.id}-${vendor.id}`}>
-                            <td
-                              className={cn(
-                                "border-r border-slate-100 px-2 py-1.5 dark:border-[#1F2937]",
-                                cell?.isLowest &&
-                                  "bg-emerald-50/70 dark:bg-emerald-500/15"
-                              )}
-                            >
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={vendor.prices[row.item.id] ?? ""}
-                                placeholder="0.00"
-                                onChange={(e) =>
-                                  onUpdateVendorPrice(
-                                    vendor.id,
-                                    row.item.id,
-                                    parsePriceInput(e.target.value)
-                                  )
-                                }
-                                className={cn(
-                                  "w-full rounded border px-2 py-1 text-right text-xs tabular-nums focus:border-[#3B82F6] focus:outline-none",
-                                  cell?.isLowest
-                                    ? "border-emerald-300 bg-white font-semibold text-emerald-800 dark:border-emerald-500/40 dark:bg-[#090D16] dark:text-emerald-400"
-                                    : "border-slate-200 bg-white text-slate-900 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC]"
-                                )}
-                              />
-                            </td>
-                            <td
-                              className={cn(
-                                "border-r border-slate-200 px-2.5 py-1.5 text-right tabular-nums dark:border-[#1F2937]",
-                                cell?.isLowest
-                                  ? "bg-emerald-50/70 font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-400"
-                                  : "text-slate-700 dark:text-slate-300"
-                              )}
-                            >
-                              {cell?.subtotal !== null &&
-                              cell?.subtotal !== undefined
-                                ? formatCurrency(cell.subtotal)
-                                : "—"}
-                            </td>
-                          </React.Fragment>
-                        );
-                      })}
-
-                      <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold text-emerald-700 dark:border-[#1F2937] dark:text-emerald-400 tabular-nums">
-                        {row.lowestUnit !== null
-                          ? formatCurrency(row.lowestUnit)
-                          : "—"}
-                      </td>
-
-                      <td className="px-3 py-2">
-                        {row.lowestVendorNames.length > 0 ? (
-                          <Badge
-                            variant={
-                              row.lowestVendorNames.length === 1
-                                ? "success"
-                                : "info"
-                            }
+                    return (
+                      <tr
+                        key={row.item.id}
+                        className="group bg-white hover:bg-slate-50/90 dark:bg-[#111827] dark:hover:bg-[#182234]"
+                      >
+                        <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2 font-medium text-slate-900 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.06)] group-hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC] dark:group-hover:bg-[#182234]">
+                          <div
+                            title={row.item.quoteItem}
+                            className="max-w-[200px] truncate sm:max-w-[270px]"
                           >
-                            {row.lowestVendorLabel}
-                          </Badge>
-                        ) : (
-                          <span className="text-slate-400 dark:text-slate-500">
-                            —
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))
+                            {row.item.quoteItem}
+                          </div>
+                          {row.item.finish && (
+                            <div className="text-[11px] font-normal text-slate-600 dark:text-slate-400">
+                              {row.item.finish}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="border-r border-slate-200 px-3 py-2 text-center font-mono text-[11px] font-medium text-slate-700 dark:border-[#1F2937] dark:text-slate-300">
+                          {row.item.unit ? (
+                            row.item.unit
+                          ) : (
+                            <Badge variant="warning" className="text-[10px]">
+                              {t("state.missingUnit")}
+                            </Badge>
+                          )}
+                        </td>
+
+                        <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold text-slate-800 dark:border-[#1F2937] dark:text-slate-200 tabular-nums">
+                          {formatNumber(row.qty)}
+                        </td>
+
+                        {categoryData.vendors.map((vendor) => {
+                          const cell = row.vendorCells[vendor.id];
+                          const rawPrice = vendor.prices[row.item.id];
+                          const isEnteredZero = rawPrice === 0;
+                          return (
+                            <React.Fragment key={`${row.item.id}-${vendor.id}`}>
+                              <td
+                                className={cn(
+                                  "border-r border-slate-100 px-2 py-1.5 dark:border-[#1F2937]",
+                                  cell?.isLowest &&
+                                    "bg-emerald-50/75 dark:bg-emerald-500/15",
+                                  isEnteredZero &&
+                                    "bg-amber-50/60 dark:bg-amber-500/10"
+                                )}
+                              >
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={rawPrice ?? ""}
+                                  placeholder={t("state.enterPrice")}
+                                  title={
+                                    isEnteredZero
+                                      ? t("vendors.zeroPriceTip")
+                                      : undefined
+                                  }
+                                  aria-label={`${t("a11y.unitPriceFor")} ${row.item.material} — ${vendor.name}`}
+                                  onChange={(e) =>
+                                    handleUnitPriceChange(
+                                      vendor.id,
+                                      row.item.id,
+                                      e.target.value
+                                    )
+                                  }
+                                  className={cn(
+                                    "h-8 w-full rounded border px-2 py-1 text-right text-xs tabular-nums placeholder:font-sans placeholder:text-[11px] placeholder:text-slate-500 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:placeholder:text-slate-500",
+                                    cell?.isLowest
+                                      ? "border-emerald-400 bg-white font-semibold text-emerald-800 dark:border-emerald-500/50 dark:bg-[#090D16] dark:text-emerald-300"
+                                      : isEnteredZero
+                                        ? "border-amber-400 bg-white font-semibold text-amber-900 dark:border-amber-500/50 dark:bg-[#090D16] dark:text-amber-300"
+                                        : rawPrice === null ||
+                                            rawPrice === undefined
+                                          ? "border-dashed border-slate-300 bg-slate-50/50 text-slate-900 dark:border-slate-700 dark:bg-[#090D16] dark:text-[#F8FAFC]"
+                                          : "border-slate-300/90 bg-white text-slate-900 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-[#F8FAFC]"
+                                  )}
+                                />
+                              </td>
+                              <td
+                                className={cn(
+                                  "border-r border-slate-200 px-2.5 py-1.5 text-right tabular-nums dark:border-[#1F2937]",
+                                  cell?.isLowest
+                                    ? "bg-emerald-50/75 font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                    : isEnteredZero
+                                      ? "bg-amber-50/60 dark:bg-amber-500/10"
+                                      : "text-slate-700 dark:text-slate-300"
+                                )}
+                              >
+                                {cell?.subtotal !== null &&
+                                cell?.subtotal !== undefined ? (
+                                  formatCurrency(cell.subtotal)
+                                ) : isEnteredZero ? (
+                                  <span
+                                    title={t("vendors.zeroPriceTip")}
+                                    className="font-sans text-[11px] font-medium text-amber-800 dark:text-amber-300"
+                                  >
+                                    {t("vendors.zeroPriceNotice")}
+                                  </span>
+                                ) : (
+                                  <MissingValue label={t("state.unquoted")} />
+                                )}
+                              </td>
+                            </React.Fragment>
+                          );
+                        })}
+
+                        <td className="border-r border-slate-200 px-3 py-2 text-right font-semibold text-emerald-700 dark:border-[#1F2937] dark:text-emerald-400 tabular-nums">
+                          {row.lowestUnit !== null ? (
+                            formatCurrency(row.lowestUnit)
+                          ) : (
+                            <MissingValue label={t("state.unquoted")} />
+                          )}
+                        </td>
+
+                        <td className="px-3 py-2">
+                          {bestVendorDisplay ? (
+                            <Badge
+                              variant={
+                                row.lowestVendorNames.length === 1
+                                  ? "success"
+                                  : "info"
+                              }
+                            >
+                              {row.lowestVendorNames.length === 1 && (
+                                <Award
+                                  className="h-3 w-3 shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {bestVendorDisplay}
+                            </Badge>
+                          ) : (
+                            <MissingValue label={t("state.noQuotes")} />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
 
@@ -1207,37 +1721,44 @@ function CategoryComparisonSection({
                 <tr className="border-b border-slate-200 dark:border-[#1F2937]">
                   <td
                     colSpan={3}
-                    className="sticky left-0 z-10 border-r border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-300"
+                    className="sticky left-0 z-10 border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200"
                   >
                     Items Subtotal ({categoryData.category})
                   </td>
                   {categoryData.vendors.map((vendor) => {
                     const vSum = summaryByVendorId.get(vendor.id);
+                    const hasAnyQuoted = (vSum?.quotedItemsCount ?? 0) > 0;
                     return (
                       <td
                         key={`${vendor.id}-sub-total`}
                         colSpan={2}
-                        className="border-r border-slate-200 px-3 py-2.5 text-right font-semibold text-slate-800 dark:border-[#1F2937] dark:text-slate-200 tabular-nums"
+                        className="border-r border-slate-200 px-3 py-2.5 text-right font-semibold text-slate-900 dark:border-[#1F2937] dark:text-slate-200 tabular-nums"
                       >
-                        {vSum ? formatCurrency(vSum.itemsSubtotal) : "$0.00"}
+                        {vSum && hasAnyQuoted ? (
+                          formatCurrency(vSum.itemsSubtotal)
+                        ) : (
+                          <MissingValue label={t("vendors.noPricesYet")} />
+                        )}
                       </td>
                     );
                   })}
                   <td
                     colSpan={2}
-                    className="px-3 py-2.5 text-right text-[11px] font-medium text-slate-500 dark:text-[#94A3B8] tabular-nums"
+                    className="px-3 py-2.5 text-right text-xs font-medium text-slate-600 dark:text-[#94A3B8] tabular-nums"
                   >
                     Split:{" "}
-                    {categoryData.splitOrderTotal !== null
-                      ? formatCurrency(categoryData.splitOrderTotal)
-                      : "—"}
+                    {categoryData.splitOrderTotal !== null ? (
+                      formatCurrency(categoryData.splitOrderTotal)
+                    ) : (
+                      <MissingValue label={t("state.noUnitPrices")} />
+                    )}
                   </td>
                 </tr>
 
                 <tr className="border-b border-slate-200 bg-white dark:border-[#1F2937] dark:bg-[#111827]">
                   <td
                     colSpan={3}
-                    className="sticky left-0 z-10 border-r border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]"
+                    className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 dark:border-[#1F2937] dark:bg-[#111827] dark:text-slate-300"
                   >
                     {t("vendors.freightOptional")} ({categoryData.category})
                   </td>
@@ -1248,7 +1769,10 @@ function CategoryComparisonSection({
                       className="border-r border-slate-200 px-3 py-1.5 dark:border-[#1F2937]"
                     >
                       <div className="flex items-center justify-end gap-1.5">
-                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                        <span
+                          className="text-xs font-medium text-slate-600 dark:text-slate-400"
+                          aria-hidden="true"
+                        >
                           $
                         </span>
                         <input
@@ -1256,22 +1780,18 @@ function CategoryComparisonSection({
                           min="0"
                           step="0.01"
                           value={vendor.freight}
+                          aria-label={`${t("a11y.freightFor")} ${vendor.name}`}
                           onChange={(e) =>
-                            onUpdateVendor(vendor.id, {
-                              freight: Math.max(
-                                0,
-                                Number(e.target.value) || 0
-                              ),
-                            })
+                            handleFreightChange(vendor.id, e.target.value)
                           }
-                          className="w-28 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-right text-xs font-medium text-slate-900 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16] tabular-nums"
+                          className="h-8 w-28 rounded border border-slate-300/90 bg-slate-50 px-2 py-1 text-right text-xs font-medium text-slate-900 focus-visible:border-[#2563EB] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-[#F8FAFC] dark:focus-visible:border-[#60A5FA] tabular-nums"
                         />
                       </div>
                     </td>
                   ))}
                   <td
                     colSpan={2}
-                    className="px-3 py-2 text-right text-[11px] text-slate-400 dark:text-slate-500"
+                    className="px-3 py-2 text-right text-[11px] text-slate-600 dark:text-[#94A3B8]"
                   >
                     {t("vendors.includedInTotal")}
                   </td>
@@ -1280,7 +1800,7 @@ function CategoryComparisonSection({
                 <tr className="bg-slate-900 text-white dark:bg-[#05080F]">
                   <td
                     colSpan={3}
-                    className="sticky left-0 z-10 border-r border-slate-700 bg-slate-900 px-4 py-3 text-xs font-bold uppercase tracking-wider dark:border-[#1F2937] dark:bg-[#05080F]"
+                    className="sticky left-0 z-10 border-r border-slate-700 bg-slate-900 px-3.5 py-3 text-xs font-bold uppercase tracking-wider dark:border-[#1F2937] dark:bg-[#05080F]"
                   >
                     TOTAL ({categoryData.category})
                   </td>
@@ -1289,6 +1809,9 @@ function CategoryComparisonSection({
                     const isChosen = chosen?.vendorId === vendor.id;
                     const isManual =
                       categoryData.manualSelectedVendorId === vendor.id;
+                    const hasAnyPricesOrFreight =
+                      (vSum?.quotedItemsCount ?? 0) > 0 ||
+                      (vSum?.freight ?? 0) > 0;
                     return (
                       <td
                         key={`${vendor.id}-grand`}
@@ -1296,30 +1819,36 @@ function CategoryComparisonSection({
                         className={cn(
                           "border-r border-slate-700 px-3 py-3 text-right tabular-nums dark:border-[#1F2937]",
                           isManual
-                            ? "bg-[#3B82F6]/30 text-blue-200"
+                            ? "bg-[#2563EB]/35 text-blue-100"
                             : isChosen
-                              ? "bg-emerald-600/25 text-emerald-300"
+                              ? "bg-emerald-600/30 text-emerald-200"
                               : ""
                         )}
                       >
                         <div className="text-sm font-bold">
-                          {vSum ? formatCurrency(vSum.totalQuote) : "$0.00"}
+                          {vSum && hasAnyPricesOrFreight ? (
+                            formatCurrency(vSum.totalQuote)
+                          ) : (
+                            <span className="font-sans text-xs font-semibold text-slate-300">
+                              {t("vendors.pendingQuoteTotal")}
+                            </span>
+                          )}
                         </div>
-                        <div className="text-[10px] text-slate-300">
+                        <div className="text-[11px] text-slate-300">
                           {vSum
-                            ? `${vSum.quotedItemsCount}/${vSum.totalEligibleItemsCount} (${formatPercent(vSum.completionPercent)})`
+                            ? `${vSum.quotedItemsCount}/${vSum.totalEligibleItemsCount} ${t("vendors.itemsPricedLabel")} (${vSum.completionPercent}%)`
                             : ""}
                         </div>
                       </td>
                     );
                   })}
-                  <td colSpan={2} className="px-3 py-3 text-right text-[11px]">
+                  <td colSpan={2} className="px-3 py-3 text-right text-xs">
                     {chosen ? (
                       <span
                         className={cn(
                           "font-semibold",
                           categoryData.selectionMode === "manual"
-                            ? "text-blue-300"
+                            ? "text-blue-200"
                             : "text-emerald-300"
                         )}
                       >
@@ -1329,7 +1858,7 @@ function CategoryComparisonSection({
                         {chosen.name}
                       </span>
                     ) : (
-                      <span className="text-slate-400">
+                      <span className="text-slate-300">
                         {t("vendors.awaitingComplete")}
                       </span>
                     )}
@@ -1350,8 +1879,8 @@ function CategoryComparisonSection({
         maxWidthClassName="max-w-2xl"
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
               {categoryData.selectedItems.length} {t("vendors.pickerCount")}{" "}
               {categoryData.eligibleItems.length} {t("vendors.pickerEligible")}
             </span>
@@ -1375,7 +1904,7 @@ function CategoryComparisonSection({
 
           <div className="max-h-80 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200 dark:divide-[#1F2937] dark:border-[#1F2937]">
             {categoryData.eligibleItems.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500 dark:text-[#94A3B8]">
+              <div className="p-8 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
                 {t("vendors.pickerEmptyCategory")}
               </div>
             ) : (
@@ -1385,20 +1914,23 @@ function CategoryComparisonSection({
                   <button
                     key={item.id}
                     type="button"
+                    role="checkbox"
+                    aria-checked={checked}
                     onClick={() => onToggleItem(item.id)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs transition-colors cursor-pointer",
+                      "flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] cursor-pointer",
                       checked
-                        ? "bg-blue-50/50 dark:bg-[#3B82F6]/15"
+                        ? "bg-blue-50/60 dark:bg-[#3B82F6]/15"
                         : "hover:bg-slate-50 dark:hover:bg-[#1F2937]/60"
                     )}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex min-w-0 items-center gap-3">
                       <span
+                        aria-hidden="true"
                         className={cn(
                           "flex h-4 w-4 shrink-0 items-center justify-center rounded border",
                           checked
-                            ? "border-[#3B82F6] bg-[#3B82F6] text-white"
+                            ? "border-[#2563EB] bg-[#2563EB] text-white"
                             : "border-slate-300 bg-white dark:border-slate-600 dark:bg-[#090D16]"
                         )}
                       >
@@ -1408,7 +1940,7 @@ function CategoryComparisonSection({
                         <div className="truncate font-medium text-slate-900 dark:text-[#F8FAFC]">
                           {item.quoteItem}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
+                        <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
                           {item.category}
                           {item.finish ? ` • ${item.finish}` : ""}
                         </div>
@@ -1436,6 +1968,61 @@ function CategoryComparisonSection({
             </Button>
           </div>
         </div>
+      </Dialog>
+
+      {/* Confirmation Dialog before deleting a Vendor */}
+      <Dialog
+        open={Boolean(vendorToDelete)}
+        onClose={() => !isDeletingVendor && setVendorToDelete(null)}
+        title={t("vendors.deleteVendorTitle")}
+        description={t("vendors.deleteVendorDesc")}
+        maxWidthClassName="max-w-md"
+      >
+        {vendorToDelete && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3.5 text-xs dark:border-rose-500/30 dark:bg-rose-500/10">
+              <p className="text-slate-700 dark:text-slate-200">
+                {t("vendors.deleteVendorConfirmPrefix")}{" "}
+                <strong className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  {vendorToDelete.name}
+                </strong>
+                ?
+              </p>
+              <p className="mt-1.5 text-slate-600 dark:text-slate-300 tabular-nums">
+                <strong className="font-semibold">
+                  {pricedCountForDeleteTarget}
+                </strong>{" "}
+                {t("vendors.deleteVendorPricesWarn")}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setVendorToDelete(null)}
+                disabled={isDeletingVendor}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleConfirmDeleteVendor}
+                disabled={isDeletingVendor}
+              >
+                {isDeletingVendor ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {t("vendors.deleteVendorBtn")}
+              </Button>
+            </div>
+          </div>
+        )}
       </Dialog>
     </div>
   );

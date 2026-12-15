@@ -14,7 +14,7 @@ export default function ProjectPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500">
+        <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-600 dark:text-[#94A3B8]">
           Carregando projeto...
         </div>
       }

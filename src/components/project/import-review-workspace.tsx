@@ -202,9 +202,6 @@ export function ImportReviewWorkspace({
       const parsed = await parseImportSession(file, mode);
       if (parsed.items.length === 0 && parsed.ignored.length === 0) {
         setError(t("excel.errNoRows"));
-        setSession(null);
-        setItems([]);
-        setIgnored([]);
       } else {
         setSession(parsed);
         setItems(parsed.items);
@@ -225,12 +222,8 @@ export function ImportReviewWorkspace({
           hasBudgetOrZero ? "budget_or_freight" : "all"
         );
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
       setError(t("excel.errRead"));
-      setSession(null);
-      setItems([]);
-      setIgnored([]);
     } finally {
       setLoadingFile(false);
     }
@@ -389,12 +382,19 @@ export function ImportReviewWorkspace({
     setItems((prev) => [rescued, ...prev]);
   };
 
-  const handleConfirmImport = () => {
+  const handleConfirmImport = async () => {
     if (!project || !mergePreview) return;
     const validIncluded = reviewItemsToParsedRows(items);
     if (validIncluded.length === 0) return;
-    replaceMaterials(project.id, mergePreview.merged);
-    router.push(`/project?id=${project.id}&tab=materials`);
+    setError("");
+    const saved = await replaceMaterials(project.id, mergePreview.merged);
+    if (!saved) {
+      setError(t("nav.syncErrorTip"));
+      return;
+    }
+    router.push(
+      `/project?id=${project.id}&tab=materials&imported=${validIncluded.length}`
+    );
   };
 
   const parseNumberInput = (raw: string): number | null => {

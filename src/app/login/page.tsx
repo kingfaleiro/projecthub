@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  CheckCircle2,
+  Loader2,
   Lock,
   Mail,
   ShieldCheck,
@@ -20,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { InlineBanner } from "@/components/ui/state-feedback";
 import { BuildCoreLogo } from "@/components/ui/buildcore-logo";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 import { LanguageToggle } from "@/components/layout/language-toggle";
@@ -54,11 +55,12 @@ function mapFirebaseAuthError(
   if (message.includes("auth/too-many-requests")) {
     return t("login.errTooManyRequests");
   }
-  return message || t("login.errGeneric");
+  return t("login.errGeneric");
 }
 
 export default function LoginPage() {
   const router = useRouter();
+  const idPrefix = useId();
   const { t } = useI18n();
   const {
     firebaseReady,
@@ -115,13 +117,19 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen flex-col justify-between bg-[#F8FAFC] px-4 py-6 dark:bg-[#090D16]">
-      <div className="pointer-events-none fixed inset-0 hidden bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.12),_transparent_55%)] dark:block" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 hidden bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.12),_transparent_55%)] dark:block"
+      />
 
       {/* Top minimal bar with BuildCore brand + language & theme switchers */}
       <div className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
         <BuildCoreLogo size="md" />
         <div className="flex items-center gap-2">
           <LanguageToggle />
+          <div className="w-9 sm:hidden">
+            <ThemeSwitcher collapsed />
+          </div>
           <div className="hidden w-52 sm:block">
             <ThemeSwitcher />
           </div>
@@ -132,14 +140,14 @@ export default function LoginPage() {
       <div className="relative z-10 mx-auto my-8 w-full max-w-md">
         <div className="mb-6 flex flex-col items-center text-center">
           <BuildCoreLogo size="lg" />
-          <p className="mt-2 text-xs font-medium text-slate-500 dark:text-[#94A3B8]">
+          <p className="mt-2 text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
             Material Control Hub
           </p>
         </div>
         <Card className="overflow-hidden">
           <CardHeader className="space-y-1.5 border-b border-slate-100 pb-4 dark:border-[#1F2937]">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
-              <ShieldCheck className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#2563EB] dark:text-[#22D3EE]">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               {t("login.badge")}
             </div>
             <CardTitle className="text-lg">
@@ -160,33 +168,31 @@ export default function LoginPage() {
 
           <CardContent className="space-y-4 pt-5">
             {!firebaseReady && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400">
+              <InlineBanner tone="warning">
                 {t("login.firebaseMissing")}
-              </div>
+              </InlineBanner>
             )}
 
-            {error && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-400">
-                {error}
-              </div>
-            )}
+            {error && <InlineBanner tone="error">{error}</InlineBanner>}
 
-            {notice && (
-              <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-400">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{notice}</span>
-              </div>
-            )}
+            {notice && <InlineBanner tone="success">{notice}</InlineBanner>}
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === "register" && (
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
+                  <label
+                    htmlFor={`${idPrefix}-name`}
+                    className="text-xs font-medium text-slate-700 dark:text-slate-200"
+                  >
                     {t("login.fullName")}
                   </label>
                   <div className="relative">
-                    <UserIcon className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
+                    <UserIcon
+                      className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500 dark:text-[#94A3B8]"
+                      aria-hidden="true"
+                    />
                     <Input
+                      id={`${idPrefix}-name`}
                       required
                       placeholder={t("settings.displayNamePlaceholder")}
                       className="pl-8"
@@ -198,12 +204,19 @@ export default function LoginPage() {
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
+                <label
+                  htmlFor={`${idPrefix}-email`}
+                  className="text-xs font-medium text-slate-700 dark:text-slate-200"
+                >
                   {t("login.email")}
                 </label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
+                  <Mail
+                    className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500 dark:text-[#94A3B8]"
+                    aria-hidden="true"
+                  />
                   <Input
+                    id={`${idPrefix}-email`}
                     required
                     type="email"
                     autoComplete="email"
@@ -218,7 +231,10 @@ export default function LoginPage() {
               {mode !== "reset" && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-700 dark:text-[#F8FAFC]">
+                    <label
+                      htmlFor={`${idPrefix}-password`}
+                      className="text-xs font-medium text-slate-700 dark:text-slate-200"
+                    >
                       {t("login.password")}
                     </label>
                     {mode === "login" && (
@@ -229,15 +245,19 @@ export default function LoginPage() {
                           setNotice("");
                           setMode("reset");
                         }}
-                        className="text-[11px] font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
+                        className="rounded text-[11px] font-medium text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE] cursor-pointer"
                       >
                         {t("login.forgotPassword")}
                       </button>
                     )}
                   </div>
                   <div className="relative">
-                    <Lock className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 dark:text-[#94A3B8]" />
+                    <Lock
+                      className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500 dark:text-[#94A3B8]"
+                      aria-hidden="true"
+                    />
                     <Input
+                      id={`${idPrefix}-password`}
                       required
                       type="password"
                       autoComplete={
@@ -259,6 +279,12 @@ export default function LoginPage() {
                 className="w-full"
                 disabled={loading || !firebaseReady}
               >
+                {loading && (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                )}
                 {loading
                   ? t("login.processing")
                   : mode === "login"
@@ -273,7 +299,7 @@ export default function LoginPage() {
               <>
                 <div className="relative my-2 flex items-center">
                   <div className="flex-grow border-t border-slate-200 dark:border-[#1F2937]" />
-                  <span className="mx-3 text-[11px] uppercase text-slate-400 dark:text-[#94A3B8]">
+                  <span className="mx-3 text-[11px] uppercase text-slate-500 dark:text-[#94A3B8]">
                     {t("common.or")}
                   </span>
                   <div className="flex-grow border-t border-slate-200 dark:border-[#1F2937]" />
@@ -311,7 +337,7 @@ export default function LoginPage() {
 
             <div className="border-t border-slate-100 pt-3 text-center text-xs dark:border-[#1F2937]">
               {mode === "login" ? (
-                <span className="text-slate-500 dark:text-[#94A3B8]">
+                <span className="text-slate-600 dark:text-[#94A3B8]">
                   {t("login.noAccount")}{" "}
                   <button
                     type="button"
@@ -320,7 +346,7 @@ export default function LoginPage() {
                       setNotice("");
                       setMode("register");
                     }}
-                    className="font-semibold text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
+                    className="rounded font-semibold text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE] cursor-pointer"
                   >
                     {t("login.createAccount")}
                   </button>
@@ -333,7 +359,7 @@ export default function LoginPage() {
                     setNotice("");
                     setMode("login");
                   }}
-                  className="font-semibold text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
+                  className="rounded font-semibold text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE] cursor-pointer"
                 >
                   {t("login.backToLogin")}
                 </button>
@@ -344,7 +370,7 @@ export default function LoginPage() {
       </div>
 
       {/* Footer note */}
-      <p className="relative z-10 text-center text-[11px] text-slate-400 dark:text-[#94A3B8]/80">
+      <p className="relative z-10 text-center text-xs text-slate-600 dark:text-[#94A3B8]">
         {t("login.footer")}
       </p>
     </div>

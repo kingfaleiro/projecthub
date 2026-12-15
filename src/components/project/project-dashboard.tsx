@@ -2,12 +2,18 @@
 
 import React, { useState } from "react";
 import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowDownRight,
   ArrowRight,
   Award,
   BarChart3,
+  CheckCircle2,
   CheckSquare,
+  Clock,
   DollarSign,
   FileSpreadsheet,
+  HelpCircle,
   Lock,
   PieChart as PieChartIcon,
   Plus,
@@ -30,7 +36,7 @@ import {
 } from "recharts";
 import { MaterialCategory, Project, ProjectAnalytics } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatNumber } from "@/lib/format";
 import {
   Card,
   CardContent,
@@ -41,6 +47,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProjectHealthBar } from "@/components/ui/project-health-bar";
+import {
+  EmptyState,
+  KpiCard,
+  MissingValue,
+} from "@/components/ui/state-feedback";
 import { cn } from "@/lib/utils";
 
 interface ProjectDashboardProps {
@@ -52,6 +63,28 @@ interface ProjectDashboardProps {
   ) => void;
 }
 
+// Accessible, theme-balanced chart fills (higher visibility on both light & dark cards)
+const CHART_STATUS_COLORS: Record<string, string> = {
+  Match: "#10B981",
+  Under: "#06B6D4",
+  Over: "#F43F5E",
+  "Unit review": "#F59E0B",
+  "No final qty": "#94A3B8",
+  "No MBT qty": "#64748B",
+};
+
+const CHART_STATUS_ICONS: Record<
+  string,
+  React.ComponentType<{ className?: string }>
+> = {
+  Match: CheckCircle2,
+  Under: ArrowDownRight,
+  Over: AlertTriangle,
+  "Unit review": AlertCircle,
+  "No final qty": Clock,
+  "No MBT qty": HelpCircle,
+};
+
 export function ProjectDashboard({
   analytics,
   onNavigateTab,
@@ -62,84 +95,139 @@ export function ProjectDashboard({
   const isBalancePositive =
     analytics.balanceVsBudget !== null && analytics.balanceVsBudget >= 0;
 
-  const nonZeroDonutData = analytics.dashboardStatusDistribution.filter(
-    (d) => d.count > 0
-  );
+  const chartData = analytics.dashboardStatusDistribution.map((entry) => ({
+    ...entry,
+    displayColor: CHART_STATUS_COLORS[entry.key] ?? entry.color,
+  }));
+
+  const nonZeroDonutData = chartData.filter((d) => d.count > 0);
 
   const hasAnyVendorPrices = analytics.vendorSummaries.some(
     (v) => v.quotedItemsCount > 0
   );
 
+  const isQuotesEmpty =
+    analytics.categoryAnalytics.length === 0 || !hasAnyVendorPrices;
+
+  // Fully checked items = both quantities present AND valid unit (Match + Under + Over)
+  const checkedValidCount =
+    analytics.statusCounts["Match"] +
+    analytics.statusCounts["Under"] +
+    analytics.statusCounts["Over"];
+
+  const categoriesReadyForQuote = analytics.categoryAnalytics.filter(
+    (c) => c.eligibleItems.length > 0
+  );
+  const readyItemsPreview = categoriesReadyForQuote
+    .flatMap((c) => c.eligibleItems)
+    .slice(0, 4);
+
+  const consolidatedBlocker =
+    analytics.totalItems === 0
+      ? t("overview.blockerNoMaterials")
+      : analytics.eligibleForQuoteCount === 0
+        ? t("overview.blockerNoEligible")
+        : t("overview.blockerNoComplete");
+
   return (
     <div className="space-y-5">
       {/* Executive KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("dashboard.kpiTotalBudget")}
-              </span>
-              <Wallet className="h-4 w-4 text-slate-400 dark:text-slate-500" />
-            </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+        <KpiCard
+          label={`${t("dashboard.kpiTotalBudget")} (USD)`}
+          infoTip={t("kpiTip.overviewBudget")}
+          icon={
+            <Wallet
+              className="h-4 w-4 text-slate-500 dark:text-slate-400"
+              aria-hidden="true"
+            />
+          }
+          value={
+            <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px] tabular-nums">
               {formatCurrency(analytics.totalBudget)}
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
+          }
+          meta={
+            <span className="tabular-nums">
               Mat: {formatCurrency(analytics.materialBudget)} • Equip/Fuel:{" "}
               {formatCurrency(analytics.equipmentFuelBudget)}
-            </p>
-          </CardContent>
-        </Card>
+            </span>
+          }
+        />
 
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("dashboard.kpiBothQty")}
+        <KpiCard
+          label={t("overview.kpiQuantitiesTitle")}
+          infoTip={t("kpiTip.overviewQuantities")}
+          icon={
+            <CheckSquare
+              className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+              aria-hidden="true"
+            />
+          }
+          value={
+            <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px]">
+                {checkedValidCount}/{analytics.totalItems}
               </span>
-              <CheckSquare className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
+              <span className="font-sans text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+                {t("overview.checkedValidLabel")}
+              </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-2 tabular-nums">
-              <span className="text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
-                {analytics.itemsWithBothQty}/{analytics.totalItems}
-              </span>
-              <span className="text-xs font-semibold text-[#3B82F6] dark:text-[#22D3EE]">
-                {analytics.itemsWithBothQtyPercent}%
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {analytics.eligibleForQuoteCount}{" "}
-              {t("dashboard.eligibleForQuote")} •{" "}
+          }
+          meta={
+            <div className="space-y-1 tabular-nums">
+              <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  {analytics.itemsWithBothQty}/{analytics.totalItems}
+                </strong>{" "}
+                {t("overview.bothQtyLabel")} ({analytics.itemsWithBothQtyPercent}
+                %) •{" "}
+                <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  {analytics.eligibleForQuoteCount}
+                </strong>{" "}
+                {t("overview.eligibleLabel")}
+              </div>
               <button
                 type="button"
                 onClick={() => onNavigateTab("materials")}
-                className="font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
+                className="rounded font-sans text-xs font-medium text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE] cursor-pointer"
               >
                 {t("dashboard.openMaterialCheck")}
               </button>
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("vendors.consolidatedTotalLabel")}
-              </span>
-              {analytics.balanceVsBudget !== null && !isBalancePositive ? (
-                <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-              ) : (
-                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              )}
             </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
-              <span className="text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
-                {analytics.consolidatedProjectTotal !== null
-                  ? formatCurrency(analytics.consolidatedProjectTotal)
-                  : "—"}
-              </span>
+          }
+        />
+
+        <KpiCard
+          label={t("vendors.consolidatedTotalLabel")}
+          infoTip={t("kpiTip.overviewConsolidated")}
+          icon={
+            analytics.balanceVsBudget !== null && !isBalancePositive ? (
+              <TrendingDown
+                className="h-4 w-4 text-rose-600 dark:text-rose-400"
+                aria-hidden="true"
+              />
+            ) : (
+              <TrendingUp
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+            )
+          }
+          value={
+            <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
+              {analytics.consolidatedProjectTotal !== null ? (
+                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px]">
+                  {formatCurrency(analytics.consolidatedProjectTotal)}
+                </span>
+              ) : (
+                <MissingValue
+                  size="kpi"
+                  showIcon
+                  label={t("dashboard.noCompleteQuote")}
+                  tooltip={consolidatedBlocker}
+                />
+              )}
               {analytics.activeCategoriesCount > 0 && (
                 <Badge variant="default" className="text-[10px]">
                   {analytics.quotedCategoriesCount}/
@@ -148,13 +236,13 @@ export function ProjectDashboard({
                 </Badge>
               )}
             </div>
-            {analytics.consolidatedProjectTotal !== null &&
+          }
+          meta={
+            analytics.consolidatedProjectTotal !== null &&
             analytics.balanceVsBudget !== null &&
             analytics.balanceVsBudgetPercent !== null ? (
-              <p className="mt-2 text-xs tabular-nums">
-                <span className="text-slate-500 dark:text-[#94A3B8]">
-                  {t("dashboard.balanceVsBudget")}{" "}
-                </span>
+              <span className="tabular-nums">
+                <span>{t("dashboard.balanceVsBudget")} </span>
                 <strong
                   className={cn(
                     "font-semibold",
@@ -171,175 +259,163 @@ export function ProjectDashboard({
                     : t("portfolio.overBudget")}
                   )
                 </strong>
-              </p>
-            ) : (
-              <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8]">
-                {t("dashboard.noCompleteQuote")} •{" "}
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab("vendors")}
-                  className="font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE] cursor-pointer"
-                >
-                  {t("dashboard.addQuotesLink")}
-                </button>
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("dashboard.kpiSavings")}
               </span>
-              <DollarSign className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 tabular-nums">
-              {analytics.consolidatedSavingsVsNextOffer !== null
-                ? formatCurrency(analytics.consolidatedSavingsVsNextOffer)
-                : "—"}
-            </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {analytics.consolidatedSavingsVsNextOffer !== null ? (
-                t("dashboard.savingsCategoriesHint")
-              ) : (
-                <>
-                  {t("dashboard.availableWith2Plus")}{" "}
-                  <strong className="font-semibold text-slate-700 dark:text-slate-200">
-                    {t("dashboard.twoPlusComplete")}
-                  </strong>
-                </>
-              )}
-            </p>
-          </CardContent>
-        </Card>
+            ) : (
+              <span className="text-[11px]">{consolidatedBlocker}</span>
+            )
+          }
+        />
+
+        <KpiCard
+          label={t("dashboard.kpiSavings")}
+          infoTip={t("kpiTip.overviewSavings")}
+          icon={
+            <DollarSign
+              className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+          }
+          value={
+            analytics.consolidatedSavingsVsNextOffer !== null ? (
+              <div className="text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 sm:text-[26px] tabular-nums">
+                {formatCurrency(analytics.consolidatedSavingsVsNextOffer)}
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.needsTwoQuotes")}
+                tooltip={t("kpiTip.overviewSavings")}
+              />
+            )
+          }
+          meta={
+            analytics.consolidatedSavingsVsNextOffer !== null ? (
+              t("dashboard.savingsCategoriesHint")
+            ) : (
+              <>
+                {t("dashboard.availableWith2Plus")}{" "}
+                <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  {t("dashboard.twoPlusComplete")}
+                </strong>{" "}
+                <span className="tabular-nums">
+                  ({t("dashboard.currentCount")}: {analytics.quotedCategoriesCount}/
+                  {analytics.activeCategoriesCount})
+                </span>
+              </>
+            )
+          }
+        />
       </div>
 
-      {/* Project Health Segmented Bar Strip */}
-      <Card>
-        <CardContent className="p-4 sm:px-5">
-          <div className="mb-2.5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <span className="uppercase text-xs font-semibold tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("dashboard.healthTitle")}
-              </span>
-              <span className="text-xs text-slate-400 dark:text-slate-500">
-                •
-              </span>
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-                {analytics.totalItems}{" "}
-                {analytics.totalItems === 1
-                  ? t("common.item")
-                  : t("common.items")}
-              </span>
-            </div>
-            <span className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-              {t("dashboard.healthHint")}
-            </span>
-          </div>
-
-          {analytics.totalItems === 0 ? (
-            <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-3.5 dark:border-[#1F2937] dark:bg-[#090D16] sm:flex-row sm:items-center">
-              <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
-                {t("dashboard.noItemsYet")}
-              </p>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() =>
-                  onNavigateTab("materials", { openImport: true })
-                }
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                {t("dashboard.importMbtBtn")}
-              </Button>
-            </div>
-          ) : (
-            <ProjectHealthBar analytics={analytics} size="md" showLegend />
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Middle Section */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Material Status Chart */}
+      {/* Main Section: Unified Material Check Health + Status Chart & Quotes by Category */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Material Status Chart + Integrated Health Bar (eliminates redundant standalone card) */}
         <Card className="lg:col-span-5">
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-            <div>
-              <CardTitle>{t("dashboard.statusDistTitle")}</CardTitle>
+          <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 pb-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>{t("dashboard.statusDistTitle")}</CardTitle>
+                <Badge variant="default" className="text-[10px] tabular-nums">
+                  {analytics.totalItems}{" "}
+                  {analytics.totalItems === 1
+                    ? t("common.item")
+                    : t("common.items")}
+                </Badge>
+              </div>
               <CardDescription>{t("dashboard.statusDistDesc")}</CardDescription>
             </div>
-            <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-[#1F2937]">
+            <div
+              role="group"
+              aria-label={t("a11y.chartViewMode")}
+              className="flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700/80 dark:bg-[#090D16]"
+            >
               <button
                 type="button"
+                aria-pressed={chartType === "bar"}
                 onClick={() => setChartType("bar")}
                 className={cn(
-                  "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+                  "flex min-h-7 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
                   chartType === "bar"
-                    ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
-                    : "text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
+                    ? "bg-[#2563EB] text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
                 )}
               >
-                <BarChart3 className="h-3 w-3" />
+                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("dashboard.chartBars")}
               </button>
               <button
                 type="button"
+                aria-pressed={chartType === "donut"}
                 onClick={() => setChartType("donut")}
                 className={cn(
-                  "flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+                  "flex min-h-7 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
                   chartType === "donut"
-                    ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
-                    : "text-slate-500 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
+                    ? "bg-[#2563EB] text-white"
+                    : "text-slate-600 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
                 )}
               >
-                <PieChartIcon className="h-3 w-3" />
+                <PieChartIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("dashboard.chartDonut")}
               </button>
             </div>
           </CardHeader>
           <CardContent className="pt-2">
             {analytics.totalItems === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center dark:border-[#1F2937] dark:bg-[#090D16]">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#3B82F6] dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#22D3EE]">
-                  <FileSpreadsheet className="h-5 w-5" />
-                </div>
-                <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                  {t("dashboard.emptyMaterialsTitle")}
-                </p>
-                <p className="mt-1 max-w-xs text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {t("dashboard.emptyMaterialsDesc")}
-                </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() =>
-                      onNavigateTab("materials", { openImport: true })
-                    }
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5" />
-                    {t("dashboard.importMbtBtn")}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => onNavigateTab("materials")}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {t("dashboard.addItemBtn")}
-                  </Button>
-                </div>
-              </div>
+              <EmptyState
+                compact
+                icon={
+                  <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+                }
+                title={t("dashboard.emptyMaterialsTitle")}
+                description={t("dashboard.emptyMaterialsDesc")}
+                actions={
+                  <>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() =>
+                        onNavigateTab("materials", { openImport: true })
+                      }
+                    >
+                      <FileSpreadsheet
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                      {t("dashboard.importMbtBtn")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => onNavigateTab("materials")}
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("dashboard.addItemBtn")}
+                    </Button>
+                  </>
+                }
+              />
             ) : (
               <>
-                <div className="h-56 w-full">
+                <div className="mb-3 space-y-1">
+                  <ProjectHealthBar analytics={analytics} size="md" />
+                  <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                    {t("dashboard.healthHint")}
+                  </p>
+                </div>
+
+                <div
+                  className="h-52 w-full"
+                  role="img"
+                  aria-label={`${t("dashboard.statusDistTitle")}: ${chartData
+                    .map((d) => `${d.label} ${d.count}`)
+                    .join(", ")}`}
+                >
                   <ResponsiveContainer width="100%" height="100%">
                     {chartType === "bar" ? (
                       <BarChart
-                        data={analytics.dashboardStatusDistribution}
-                        margin={{ top: 10, right: 10, left: -20, bottom: 5 }}
+                        data={chartData}
+                        margin={{ top: 10, right: 8, left: -20, bottom: 8 }}
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
@@ -348,7 +424,8 @@ export function ProjectDashboard({
                         />
                         <XAxis
                           dataKey="label"
-                          tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
+                          interval={0}
+                          tick={{ fontSize: 10, fill: "var(--chart-axis)" }}
                           axisLine={false}
                           tickLine={false}
                         />
@@ -379,8 +456,8 @@ export function ProjectDashboard({
                           radius={[5, 5, 0, 0]}
                           maxBarSize={36}
                         >
-                          {analytics.dashboardStatusDistribution.map((entry) => (
-                            <Cell key={entry.key} fill={entry.color} />
+                          {chartData.map((entry) => (
+                            <Cell key={entry.key} fill={entry.displayColor} />
                           ))}
                         </Bar>
                       </BarChart>
@@ -399,7 +476,7 @@ export function ProjectDashboard({
                           strokeWidth={2}
                         >
                           {nonZeroDonutData.map((entry) => (
-                            <Cell key={entry.key} fill={entry.color} />
+                            <Cell key={entry.key} fill={entry.displayColor} />
                           ))}
                         </Pie>
                         <Tooltip
@@ -418,25 +495,39 @@ export function ProjectDashboard({
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 dark:border-[#1F2937] sm:grid-cols-3">
-                  {analytics.dashboardStatusDistribution.map((item) => (
-                    <div
-                      key={item.key}
-                      className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-[#1F2937] dark:bg-[#090D16]"
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: item.color }}
-                        />
-                        <span className="truncate text-[11px] text-slate-600 dark:text-slate-300">
-                          {item.label}
+                  {chartData.map((item) => {
+                    const StatusIcon =
+                      CHART_STATUS_ICONS[item.key] ?? CheckCircle2;
+                    const pct =
+                      analytics.totalItems > 0
+                        ? Math.round((item.count / analytics.totalItems) * 100)
+                        : 0;
+                    return (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/70 bg-slate-50/80 px-2.5 py-1.5 text-xs dark:border-slate-800 dark:bg-[#090D16]"
+                      >
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span
+                            style={{ color: item.displayColor }}
+                            className="shrink-0"
+                            aria-hidden="true"
+                          >
+                            <StatusIcon className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="truncate text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                            {item.label}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-[11px] font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                          {item.count}{" "}
+                          <span className="font-normal text-slate-500 dark:text-slate-400">
+                            ({pct}%)
+                          </span>
                         </span>
                       </div>
-                      <span className="font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-                        {item.count}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -445,58 +536,132 @@ export function ProjectDashboard({
 
         {/* Per-Category Quotes Breakdown Card */}
         <Card className="lg:col-span-7">
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <div>
+          <CardHeader className="flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <CardTitle>{t("dashboard.vendorsCategoryTitle")}</CardTitle>
               <CardDescription>
                 {t("dashboard.vendorsCategoryDesc")}
               </CardDescription>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onNavigateTab("vendors", { category: "summary" })}
-            >
-              <Scale className="h-3.5 w-3.5" />
-              {t("dashboard.manageQuotesBtn")}
-            </Button>
+            {!isQuotesEmpty && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start sm:self-auto"
+                onClick={() =>
+                  onNavigateTab("vendors", { category: "summary" })
+                }
+              >
+                <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("dashboard.manageQuotesBtn")}
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="space-y-2.5">
-            {analytics.categoryAnalytics.length === 0 || !hasAnyVendorPrices ? (
-              <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/60 px-6 py-12 text-center dark:border-[#1F2937] dark:bg-[#090D16]">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#3B82F6] dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#22D3EE]">
-                  <Scale className="h-5 w-5" />
-                </div>
-                <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                  {t("dashboard.emptyVendorsTitle")}
-                </p>
-                <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-[#94A3B8]">
-                  {analytics.eligibleForQuoteCount > 0
-                    ? `${analytics.eligibleForQuoteCount} ${t("dashboard.emptyVendorsWithEligible")}`
-                    : t("dashboard.emptyVendorsNoEligible")}
-                </p>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => onNavigateTab("vendors")}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {t("dashboard.addQuotesBtn")}
-                  </Button>
-                  {analytics.totalItems === 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        onNavigateTab("materials", { openImport: true })
-                      }
-                    >
-                      <FileSpreadsheet className="h-3.5 w-3.5" />
-                      {t("dashboard.importMbtBtn")}
-                    </Button>
-                  )}
-                </div>
+            {isQuotesEmpty ? (
+              <div className="space-y-3">
+                <EmptyState
+                  compact
+                  icon={<Scale className="h-5 w-5" aria-hidden="true" />}
+                  title={t("dashboard.emptyVendorsTitle")}
+                  description={
+                    analytics.totalItems === 0
+                      ? t("overview.blockerNoMaterials")
+                      : analytics.eligibleForQuoteCount > 0
+                        ? `${analytics.eligibleForQuoteCount} ${t("dashboard.emptyVendorsWithEligible")}`
+                        : t("dashboard.emptyVendorsNoEligible")
+                  }
+                  actions={
+                    analytics.totalItems === 0 ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => onNavigateTab("materials")}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("overview.ctaOpenMaterials")}
+                      </Button>
+                    ) : analytics.eligibleForQuoteCount === 0 ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => onNavigateTab("materials")}
+                      >
+                        <CheckSquare
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        {t("overview.ctaFillFinalQty")}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => onNavigateTab("vendors")}
+                      >
+                        <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                        {t("overview.ctaOpenVendors")}
+                      </Button>
+                    )
+                  }
+                />
+
+                {categoriesReadyForQuote.length > 0 && (
+                  <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-[#090D16]">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+                      {t("overview.readyCategoriesTitle")}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {categoriesReadyForQuote.map((cat) => (
+                        <button
+                          key={cat.category}
+                          type="button"
+                          onClick={() =>
+                            onNavigateTab("vendors", { category: cat.category })
+                          }
+                          className="inline-flex min-h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 transition-colors hover:border-[#2563EB] hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200 dark:hover:border-[#60A5FA] dark:hover:text-[#22D3EE] cursor-pointer"
+                        >
+                          <span>{cat.category}</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
+                            {cat.eligibleItems.length}
+                          </span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                    {readyItemsPreview.length > 0 && (
+                      <div className="mt-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+                        <p className="text-[11px] font-medium text-slate-600 dark:text-[#94A3B8]">
+                          {t("overview.readyItemsPreview")}
+                        </p>
+                        <ul className="mt-1.5 space-y-1">
+                          {readyItemsPreview.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 text-[11px] text-slate-700 dark:text-slate-300"
+                            >
+                              <span className="truncate font-medium">
+                                {item.quoteItem || item.material}
+                              </span>
+                              <span className="shrink-0 font-mono text-slate-600 tabular-nums dark:text-slate-400">
+                                {formatNumber(item.finalQty)} {item.unit}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        {analytics.eligibleForQuoteCount >
+                          readyItemsPreview.length && (
+                          <p className="mt-1.5 text-[11px] text-slate-600 dark:text-[#94A3B8] tabular-nums">
+                            +
+                            {analytics.eligibleForQuoteCount -
+                              readyItemsPreview.length}{" "}
+                            {t("overview.moreItemsSuffix")}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               analytics.categoryAnalytics.map((cat) => {
@@ -509,12 +674,12 @@ export function ProjectDashboard({
                       onNavigateTab("vendors", { category: cat.category })
                     }
                     className={cn(
-                      "flex w-full flex-col gap-2 rounded-lg border p-3.5 text-left transition-colors sm:flex-row sm:items-center sm:justify-between cursor-pointer",
+                      "flex w-full flex-col gap-2 rounded-lg border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] sm:flex-row sm:items-center sm:justify-between cursor-pointer",
                       chosen
                         ? cat.selectionMode === "manual"
-                          ? "border-[#3B82F6]/30 bg-blue-50/30 hover:border-[#3B82F6]/50 dark:border-[#3B82F6]/30 dark:bg-[#3B82F6]/10"
-                          : "border-emerald-200 bg-emerald-50/30 hover:border-emerald-300 dark:border-emerald-500/30 dark:bg-emerald-500/10"
-                        : "border-slate-200 bg-white hover:border-slate-300 dark:border-[#1F2937] dark:bg-[#090D16] dark:hover:border-slate-700"
+                          ? "border-blue-200 bg-blue-50/35 hover:border-blue-300 dark:border-blue-500/35 dark:bg-blue-500/10"
+                          : "border-emerald-200 bg-emerald-50/30 hover:border-emerald-300 dark:border-emerald-500/35 dark:bg-emerald-500/10"
+                        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60 dark:border-slate-800 dark:bg-[#090D16] dark:hover:border-slate-700"
                     )}
                   >
                     <div className="min-w-0 space-y-1">
@@ -528,18 +693,18 @@ export function ProjectDashboard({
                         </Badge>
                         {chosen && cat.selectionMode === "manual" && (
                           <Badge variant="cobalt">
-                            <Lock className="h-3 w-3" />
+                            <Lock className="h-3 w-3" aria-hidden="true" />
                             {chosen.name}
                           </Badge>
                         )}
                         {chosen && cat.selectionMode === "auto" && (
                           <Badge variant="success">
-                            <Award className="h-3 w-3" />
+                            <Award className="h-3 w-3" aria-hidden="true" />
                             {chosen.name}
                           </Badge>
                         )}
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
+                      <p className="text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
                         {chosen ? (
                           <>
                             {t("dashboard.materialsLabel")}{" "}
@@ -557,25 +722,28 @@ export function ProjectDashboard({
 
                     <div className="flex items-center justify-between gap-3 sm:justify-end tabular-nums">
                       <div className="text-left sm:text-right">
-                        <div
-                          className={cn(
-                            "text-base font-bold",
-                            chosen
-                              ? "text-emerald-700 dark:text-emerald-400"
-                              : "text-slate-400 dark:text-slate-500"
-                          )}
-                        >
-                          {chosen ? formatCurrency(chosen.totalQuote) : "—"}
-                        </div>
+                        {chosen ? (
+                          <div className="text-base font-bold text-emerald-700 dark:text-emerald-400">
+                            {formatCurrency(chosen.totalQuote)}
+                          </div>
+                        ) : (
+                          <Badge variant="warning">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            {t("state.pending")}
+                          </Badge>
+                        )}
                         {cat.savingsVsNextOffer !== null && (
-                          <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                             {cat.savingsVsNextOffer >= 0 ? "+" : ""}
                             {formatCurrency(cat.savingsVsNextOffer)}{" "}
                             {t("dashboard.vsSecondOffer")}
                           </div>
                         )}
                       </div>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+                      <ArrowRight
+                        className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400"
+                        aria-hidden="true"
+                      />
                     </div>
                   </button>
                 );

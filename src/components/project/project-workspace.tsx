@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ClipboardCheck,
+  FolderSearch,
   LayoutDashboard,
+  MapPin,
   Scale,
   Settings2,
   Trash2,
@@ -14,12 +16,21 @@ import {
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { computeProjectAnalytics } from "@/lib/calculations";
-import { MATERIAL_CATEGORIES, MaterialCategory, ProjectStatus } from "@/lib/types";
+import {
+  MATERIAL_CATEGORIES,
+  MaterialCategory,
+  ProjectStatus,
+} from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { ProjectStatusBadge } from "@/components/ui/status-badges";
+import {
+  EmptyState,
+  InlineBanner,
+  LoadingState,
+} from "@/components/ui/state-feedback";
 import { ProjectDashboard } from "./project-dashboard";
 import { MaterialCheckTable } from "./material-check-table";
 import { VendorComparisonView } from "./vendor-comparison-view";
@@ -27,13 +38,16 @@ import { DeleteProjectDialog } from "./delete-project-dialog";
 import { cn } from "@/lib/utils";
 
 type ProjectTab = "overview" | "materials" | "vendors";
+const PROJECT_TABS: ProjectTab[] = ["overview", "materials", "vendors"];
 
 export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useI18n();
-  const { getProject, updateProject, isLoading } = useAppStore();
+  const { getProject, updateProject, isLoading, syncError, clearSyncError } =
+    useAppStore();
   const project = getProject(projectId);
+  const idPrefix = useId();
 
   const rawTab = searchParams.get("tab");
   const activeTab: ProjectTab =
@@ -103,156 +117,197 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
     setSettingsOpen(false);
   };
 
+  const handleTabKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number
+  ) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setActiveTab(PROJECT_TABS[(idx + 1) % PROJECT_TABS.length]);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setActiveTab(
+        PROJECT_TABS[(idx - 1 + PROJECT_TABS.length) % PROJECT_TABS.length]
+      );
+    }
+  };
+
   if (isLoading) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
-        {t("workspace.loading")}
-      </div>
-    );
+    return <LoadingState label={t("workspace.loading")} />;
   }
 
   if (!project || !analytics) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
-        <p className="text-base font-semibold text-slate-900 dark:text-[#F8FAFC]">
-          {t("workspace.notFoundTitle")}
-        </p>
-        <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-          {t("workspace.notFoundDesc")}
-        </p>
-        <Link href="/">
-          <Button variant="outline" size="sm">
-            <ArrowLeft className="h-3.5 w-3.5" />
-            {t("workspace.backToPortfolio")}
-          </Button>
-        </Link>
+      <div className="mx-auto max-w-lg py-10">
+        <EmptyState
+          icon={<FolderSearch className="h-5 w-5" aria-hidden="true" />}
+          title={t("workspace.notFoundTitle")}
+          description={t("workspace.notFoundDesc")}
+          actions={
+            <Link href="/">
+              <Button variant="outline" size="sm">
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("workspace.backToPortfolio")}
+              </Button>
+            </Link>
+          }
+        />
       </div>
     );
   }
 
+  const tabs = [
+    {
+      key: "overview" as const,
+      label: t("nav.overview"),
+      icon: LayoutDashboard,
+      badge: null,
+    },
+    {
+      key: "materials" as const,
+      label: t("nav.materialCheck"),
+      icon: ClipboardCheck,
+      badge: String(analytics.totalItems),
+    },
+    {
+      key: "vendors" as const,
+      label: t("nav.vendorComparison"),
+      icon: Scale,
+      badge:
+        analytics.activeCategoriesCount > 0
+          ? `${analytics.quotedCategoriesCount}/${analytics.activeCategoriesCount}`
+          : String(project.vendors.length),
+    },
+  ];
+
   return (
     <div className="space-y-5">
-      {/* Compact Executive Header */}
-      <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 dark:border-[#1F2937] md:flex-row md:items-center md:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
-              {project.name}
-            </h1>
-            <Badge variant="default" className="font-mono text-[11px]">
-              {project.revision}
-            </Badge>
-            <ProjectStatusBadge status={project.status} />
+      {/* Structured Project Header: Identity + Page Actions, then clean Project Navigation Bar */}
+      <div className="space-y-3 border-b border-slate-200 dark:border-[#1F2937]">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
+                {project.name}
+              </h1>
+              <Badge variant="default" className="font-mono text-[11px]">
+                {project.revision}
+              </Badge>
+              <ProjectStatusBadge status={project.status} />
+            </div>
+            {project.location && (
+              <p className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-[#94A3B8]">
+                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{project.location}</span>
+              </p>
+            )}
           </div>
-          {project.location && (
-            <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
-              {project.location}
-            </p>
-          )}
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Button variant="outline" size="sm" onClick={openSettings}>
+              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("workspace.budgetBtn")}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setDeleteOpen(true)}
+              title={t("deleteProject.tooltip")}
+              aria-label={`${t("deleteProject.tooltip")}: ${project.name}`}
+              className="text-slate-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 dark:text-[#94A3B8] dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-[#1F2937] dark:bg-[#111827]">
-            <button
-              type="button"
-              onClick={() => setActiveTab("overview")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                activeTab === "overview"
-                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
-              )}
-            >
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              {t("nav.overview")}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("materials")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                activeTab === "materials"
-                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
-              )}
-            >
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              {t("nav.materialCheck")}
-              <span
+        {/* Project Section Tabs (underline style — distinct from global sidebar nav and page action buttons) */}
+        <div
+          role="tablist"
+          aria-label={t("a11y.projectTabs")}
+          className="-mb-px flex items-center gap-1 overflow-x-auto pb-0.5"
+        >
+          {tabs.map((tab, idx) => {
+            const Icon = tab.icon;
+            const isSelected = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                id={`project-tab-${tab.key}`}
+                aria-selected={isSelected}
+                aria-controls={`project-panel-${tab.key}`}
+                onClick={() => setActiveTab(tab.key)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 className={cn(
-                  "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                  activeTab === "materials"
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-100 text-slate-600 dark:bg-[#1F2937] dark:text-slate-300"
+                  "inline-flex min-h-10 shrink-0 items-center gap-2 border-b-2 px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2563EB] cursor-pointer",
+                  isSelected
+                    ? "border-[#2563EB] font-semibold text-[#1D4ED8] dark:border-[#38BDF8] dark:text-[#F8FAFC]"
+                    : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:border-slate-700 dark:hover:text-[#F8FAFC]"
                 )}
               >
-                {analytics.totalItems}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab("vendors")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                activeTab === "vendors"
-                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
-              )}
-            >
-              <Scale className="h-3.5 w-3.5" />
-              {t("nav.vendorComparison")}
-              <span
-                className={cn(
-                  "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
-                  activeTab === "vendors"
-                    ? "bg-white/20 text-white"
-                    : "bg-slate-100 text-slate-600 dark:bg-[#1F2937] dark:text-slate-300"
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    isSelected ? "text-[#2563EB] dark:text-[#22D3EE]" : ""
+                  )}
+                />
+                <span>{tab.label}</span>
+                {tab.badge !== null && (
+                  <span
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                      isSelected
+                        ? "bg-blue-50 text-[#1D4ED8] dark:bg-[#3B82F6]/20 dark:text-[#22D3EE]"
+                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    )}
+                  >
+                    {tab.badge}
+                  </span>
                 )}
-              >
-                {analytics.activeCategoriesCount > 0
-                  ? `${analytics.quotedCategoriesCount}/${analytics.activeCategoriesCount}`
-                  : project.vendors.length}
-              </span>
-            </button>
-          </div>
-
-          <Button variant="outline" size="sm" onClick={openSettings}>
-            <Settings2 className="h-3.5 w-3.5" />
-            {t("workspace.budgetBtn")}
-          </Button>
-
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => setDeleteOpen(true)}
-            title={t("deleteProject.tooltip")}
-            aria-label={t("deleteProject.tooltip")}
-            className="text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:text-[#94A3B8] dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+              </button>
+            );
+          })}
         </div>
       </div>
 
+      {syncError && (
+        <InlineBanner
+          tone="error"
+          title={t("portfolio.firestoreWarn")}
+          onDismiss={clearSyncError}
+          dismissLabel={t("common.dismiss")}
+        >
+          {syncError}
+        </InlineBanner>
+      )}
+
       {/* Tab Body */}
-      {activeTab === "overview" && (
-        <ProjectDashboard
-          project={project}
-          analytics={analytics}
-          onNavigateTab={(tab, options) => setActiveTab(tab, options)}
-        />
-      )}
-      {activeTab === "materials" && <MaterialCheckTable project={project} />}
-      {activeTab === "vendors" && (
-        <VendorComparisonView
-          project={project}
-          analytics={analytics}
-          initialCategory={initialVendorCategory}
-        />
-      )}
+      <div
+        role="tabpanel"
+        id={`project-panel-${activeTab}`}
+        aria-labelledby={`project-tab-${activeTab}`}
+      >
+        {activeTab === "overview" && (
+          <ProjectDashboard
+            project={project}
+            analytics={analytics}
+            onNavigateTab={(tab, options) => setActiveTab(tab, options)}
+          />
+        )}
+        {activeTab === "materials" && <MaterialCheckTable project={project} />}
+        {activeTab === "vendors" && (
+          <VendorComparisonView
+            project={project}
+            analytics={analytics}
+            initialCategory={initialVendorCategory}
+          />
+        )}
+      </div>
 
       {/* Project Budget / Settings Modal */}
       <Dialog
@@ -263,41 +318,57 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
       >
         <form onSubmit={handleSaveSettings} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label
+              htmlFor={`${idPrefix}-name`}
+              className="text-xs font-medium text-slate-700 dark:text-slate-200"
+            >
               {t("workspace.projectName")}
             </label>
             <Input
+              id={`${idPrefix}-name`}
               required
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor={`${idPrefix}-revision`}
+                className="text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
                 {t("workspace.revisionMbt")}
               </label>
               <Input
+                id={`${idPrefix}-revision`}
                 value={editRevision}
                 onChange={(e) => setEditRevision(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor={`${idPrefix}-location`}
+                className="text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
                 {t("workspace.location")}
               </label>
               <Input
+                id={`${idPrefix}-location`}
                 value={editLocation}
                 onChange={(e) => setEditLocation(e.target.value)}
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor={`${idPrefix}-mat-budget`}
+                className="text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
                 {t("newProject.materialBudgetLabel")}
               </label>
               <Input
+                id={`${idPrefix}-mat-budget`}
                 type="number"
                 min="0"
                 step="0.01"
@@ -307,10 +378,14 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor={`${idPrefix}-equip-budget`}
+                className="text-xs font-medium text-slate-700 dark:text-slate-200"
+              >
                 {t("newProject.equipBudgetLabel")}
               </label>
               <Input
+                id={`${idPrefix}-equip-budget`}
                 type="number"
                 min="0"
                 step="0.01"
@@ -321,13 +396,17 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label
+              htmlFor={`${idPrefix}-status`}
+              className="text-xs font-medium text-slate-700 dark:text-slate-200"
+            >
               {t("workspace.status")}
             </label>
             <select
+              id={`${idPrefix}-status`}
               value={editStatus}
               onChange={(e) => setEditStatus(e.target.value as ProjectStatus)}
-              className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC]"
+              className="flex h-9 w-full rounded-lg border border-slate-300/90 bg-white px-3 text-sm text-slate-900 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-[#F8FAFC] dark:focus-visible:border-[#60A5FA]"
             >
               <option value="active">{t("status.active")}</option>
               <option value="review">{t("status.review")}</option>
@@ -335,12 +414,12 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               <option value="archived">{t("status.archived")}</option>
             </select>
           </div>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200/80 bg-rose-50/60 px-3.5 py-3 dark:border-rose-500/25 dark:bg-rose-500/10">
+          <div className="flex flex-col gap-3 rounded-lg border border-rose-200/90 bg-rose-50/70 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-rose-500/30 dark:bg-rose-500/10">
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+              <p className="text-xs font-semibold text-rose-800 dark:text-rose-200">
                 {t("deleteProject.dangerZoneTitle")}
               </p>
-              <p className="mt-0.5 text-[11px] text-rose-600/90 dark:text-rose-300/80">
+              <p className="mt-0.5 text-[11px] text-rose-700 dark:text-rose-300/90">
                 {t("deleteProject.dangerZoneDesc")}
               </p>
             </div>
@@ -348,12 +427,13 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               type="button"
               variant="destructive"
               size="sm"
+              className="shrink-0 self-start sm:self-auto"
               onClick={() => {
                 setSettingsOpen(false);
                 setDeleteOpen(true);
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t("deleteProject.btn")}
             </Button>
           </div>

@@ -17,6 +17,7 @@ import {
   TrendingDown,
   TrendingUp,
   Wallet,
+  X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
@@ -29,6 +30,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ProjectStatusBadge } from "@/components/ui/status-badges";
 import { ProjectHealthBar } from "@/components/ui/project-health-bar";
+import {
+  EmptyState,
+  InlineBanner,
+  KpiCard,
+  LoadingState,
+  MissingValue,
+} from "@/components/ui/state-feedback";
 import { NewProjectModal } from "./new-project-modal";
 import { DeleteProjectDialog } from "@/components/project/delete-project-dialog";
 import { cn } from "@/lib/utils";
@@ -42,6 +50,7 @@ export function PortfolioView() {
     isLoading,
     isDemoMode,
     syncError,
+    clearSyncError,
     seedDemoProjectsToFirestore,
   } = useAppStore();
   const [search, setSearch] = useState("");
@@ -63,16 +72,20 @@ export function PortfolioView() {
     let totalCommitted = 0;
     let budgetOfQuotedProjects = 0;
     let projectsWithCompleteQuote = 0;
+    let awardedQuotedProjects = 0;
     let totalAlerts = 0;
     let overBudgetCount = 0;
 
-    for (const { analytics } of enrichedProjects) {
+    for (const { project, analytics } of enrichedProjects) {
       totalMaterialBudget += analytics.materialBudget;
       totalEquipmentBudget += analytics.equipmentFuelBudget;
       totalAlerts += analytics.alertsCount;
 
       if (analytics.lowestCompleteQuote) {
         projectsWithCompleteQuote += 1;
+        if (project.status === "awarded") {
+          awardedQuotedProjects += 1;
+        }
         totalCommitted += analytics.lowestCompleteQuote.totalQuote;
         budgetOfQuotedProjects += analytics.totalBudget;
         if (analytics.balanceVsBudget !== null && analytics.balanceVsBudget < 0) {
@@ -97,6 +110,7 @@ export function PortfolioView() {
       totalEquipmentBudget,
       totalCommitted,
       projectsWithCompleteQuote,
+      awardedQuotedProjects,
       balance,
       balancePercent,
       totalAlerts,
@@ -125,156 +139,403 @@ export function PortfolioView() {
   }, [enrichedProjects, search, statusFilter]);
 
   if (isLoading) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center text-sm text-slate-500 dark:text-[#94A3B8]">
-        {t("portfolio.loading")}
-      </div>
-    );
+    return <LoadingState label={t("portfolio.loading")} />;
   }
 
   const isPortfolioBalancePositive =
     portfolioTotals.balance !== null && portfolioTotals.balance >= 0;
+
+  const hasActiveFilters = statusFilter !== "all" || search.trim().length > 0;
+
+  const renderProjectCard = ({
+    project,
+    analytics,
+  }: (typeof filtered)[number]) => {
+    const isPositive =
+      analytics.balanceVsBudget !== null && analytics.balanceVsBudget >= 0;
+
+    return (
+      <Card
+        key={project.id}
+        className="flex flex-col justify-between transition-colors hover:border-slate-300 dark:hover:border-slate-700"
+      >
+        <CardContent className="space-y-4 p-4 sm:p-5">
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="default" className="font-mono text-[10px]">
+                {project.revision}
+              </Badge>
+              <ProjectStatusBadge status={project.status} />
+            </div>
+            <Link
+              href={`/project?id=${project.id}&tab=overview`}
+              className="mt-2 block rounded text-sm font-semibold text-slate-900 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE]"
+            >
+              {project.name}
+            </Link>
+            {project.location && (
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-[#94A3B8]">
+                {project.location}
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-200/80 bg-slate-50/80 p-3 text-xs dark:border-slate-800 dark:bg-[#090D16] tabular-nums">
+            <div>
+              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+                {t("portfolio.colMaterialBudget")}
+              </span>
+              <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                {formatCurrency(analytics.materialBudget)}
+              </p>
+            </div>
+            <div>
+              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+                {t("portfolio.colEquipBudget")}
+              </span>
+              <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                {formatCurrency(analytics.equipmentFuelBudget)}
+              </p>
+            </div>
+            <div>
+              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+                {t("portfolio.colBestQuote")}
+              </span>
+              <div className="mt-0.5">
+                {analytics.consolidatedProjectTotal !== null ? (
+                  <p className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {formatCurrency(analytics.consolidatedProjectTotal)}
+                  </p>
+                ) : (
+                  <Link
+                    href={`/project?id=${project.id}&tab=vendors`}
+                    className="font-sans text-xs font-medium text-[#2563EB] hover:underline dark:text-[#22D3EE]"
+                  >
+                    {t("portfolio.addQuotesCta")}
+                  </Link>
+                )}
+              </div>
+            </div>
+            <div>
+              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+                {t("portfolio.colBalance")}
+              </span>
+              <div className="mt-0.5">
+                {analytics.balanceVsBudget !== null ? (
+                  <p
+                    className={cn(
+                      "font-semibold",
+                      isPositive
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-rose-700 dark:text-rose-400"
+                    )}
+                  >
+                    {analytics.balanceVsBudget > 0 ? "+" : ""}
+                    {formatCurrency(analytics.balanceVsBudget)} (
+                    {formatPercent(analytics.balanceVsBudgetPercent)})
+                  </p>
+                ) : (
+                  <MissingValue
+                    label={t("state.pendingQuote")}
+                    tooltip={t("portfolio.awaitingComplete")}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            {analytics.totalItems === 0 ? (
+              <Link
+                href={`/project/import?id=${project.id}`}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2563EB] hover:underline dark:text-[#22D3EE]"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("portfolio.importMbtCta")}
+              </Link>
+            ) : (
+              <>
+                <div className="flex items-center justify-between text-xs tabular-nums">
+                  <span className="text-slate-600 dark:text-[#94A3B8]">
+                    {t("portfolio.healthShort")} {analytics.itemsWithBothQty}/
+                    {analytics.totalItems} {t("portfolio.withBothQty")}
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {analytics.itemsWithBothQtyPercent}%
+                  </span>
+                </div>
+                <ProjectHealthBar analytics={analytics} size="sm" />
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-[#1F2937]">
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-[#94A3B8] tabular-nums">
+              {analytics.alertsCount > 0 ? (
+                <>
+                  <AlertTriangle
+                    className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {analytics.alertsCount} {t("portfolio.pendingAlertsCount")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2
+                    className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <span>{t("portfolio.noPendingAlerts")}</span>
+                </>
+              )}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <Link href={`/project?id=${project.id}&tab=overview`}>
+                <Button variant="outline" size="sm">
+                  {t("common.open")}
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </Link>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setProjectToDelete(project)}
+                title={t("deleteProject.tooltip")}
+                aria-label={`${t("deleteProject.tooltip")}: ${project.name}`}
+                className="text-slate-500 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
 
   return (
     <div className="space-y-5">
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#3B82F6] dark:text-[#22D3EE]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#2563EB] dark:text-[#22D3EE]">
             {t("portfolio.eyebrow")}
           </p>
           <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
             {t("portfolio.title")}
           </h1>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-[#94A3B8]">
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-[#94A3B8]">
             {t("portfolio.subtitle")}
           </p>
         </div>
 
-        <Button variant="primary" size="sm" onClick={() => setIsNewOpen(true)}>
-          <Plus className="h-3.5 w-3.5" />
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={() => setIsNewOpen(true)}
+          className="self-start sm:self-auto"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           {t("portfolio.newProject")}
         </Button>
       </div>
 
       {syncError && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-          <strong>{t("portfolio.firestoreWarn")}</strong> {syncError}
-        </div>
+        <InlineBanner
+          tone="error"
+          title={t("portfolio.firestoreWarn")}
+          onDismiss={clearSyncError}
+          dismissLabel={t("common.dismiss")}
+        >
+          {syncError}
+        </InlineBanner>
       )}
 
       {/* Executive KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("portfolio.kpiTotalBudget")}
-              </span>
-              <Wallet className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+        <KpiCard
+          label={t("portfolio.kpiTotalBudget")}
+          infoTip={t("kpiTip.portfolioBudget")}
+          icon={
+            <Wallet
+              className="h-4 w-4 text-slate-500 dark:text-slate-400"
+              aria-hidden="true"
+            />
+          }
+          value={
+            <div className="space-y-1">
+              <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px] tabular-nums">
+                {formatCurrency(portfolioTotals.totalBudget)}
+              </div>
+              <Badge variant="default" className="text-[10px] tabular-nums">
+                {t("portfolio.scopeAllProjects")} {projects.length}{" "}
+                {t("portfolio.projectsWord")}
+              </Badge>
             </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-              {formatCurrency(portfolioTotals.totalBudget)}
-            </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              Mat: {formatCurrency(portfolioTotals.totalMaterialBudget)} • Equip:{" "}
-              {formatCurrency(portfolioTotals.totalEquipmentBudget)}
-            </p>
-          </CardContent>
-        </Card>
+          }
+          meta={
+            <span className="tabular-nums">
+              Mat: {formatCurrency(portfolioTotals.totalMaterialBudget)} •
+              Equip: {formatCurrency(portfolioTotals.totalEquipmentBudget)}
+            </span>
+          }
+        />
 
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("portfolio.kpiCommitted")}
-              </span>
-              <DollarSign className="h-4 w-4 text-[#3B82F6] dark:text-[#22D3EE]" />
-            </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-              {portfolioTotals.projectsWithCompleteQuote > 0
-                ? formatCurrency(portfolioTotals.totalCommitted)
-                : "—"}
-            </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {t("portfolio.lowestCompleteIn")}{" "}
-              <strong className="font-semibold text-slate-700 dark:text-slate-200">
+        <KpiCard
+          label={t("portfolio.kpiCommitted")}
+          infoTip={t("kpiTip.portfolioCommitted")}
+          icon={
+            <DollarSign
+              className="h-4 w-4 text-[#2563EB] dark:text-[#22D3EE]"
+              aria-hidden="true"
+            />
+          }
+          value={
+            portfolioTotals.projectsWithCompleteQuote > 0 ? (
+              <div className="space-y-1">
+                <div className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px] tabular-nums">
+                  {formatCurrency(portfolioTotals.totalCommitted)}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="cobalt" className="text-[10px] tabular-nums">
+                    {portfolioTotals.projectsWithCompleteQuote}/{projects.length}{" "}
+                    {t("portfolio.quotedProjectsWord")}
+                  </Badge>
+                  {portfolioTotals.awardedQuotedProjects > 0 && (
+                    <Badge
+                      variant="success"
+                      className="text-[10px] tabular-nums"
+                    >
+                      {portfolioTotals.awardedQuotedProjects}{" "}
+                      {t("portfolio.awardedCountSuffix")}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.awaitingQuotes")}
+                tooltip={t("portfolio.awaitingComplete")}
+              />
+            )
+          }
+          meta={
+            <span className="tabular-nums">
+              {t("portfolio.selectedQuotesIn")}{" "}
+              <strong className="font-semibold text-slate-800 dark:text-slate-200">
                 {portfolioTotals.projectsWithCompleteQuote} {t("common.of")}{" "}
                 {projects.length}
               </strong>{" "}
               {t("portfolio.projectsWord")}
-            </p>
-          </CardContent>
-        </Card>
+            </span>
+          }
+        />
 
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("portfolio.kpiBalance")}
+        <KpiCard
+          label={t("portfolio.kpiBalance")}
+          infoTip={t("kpiTip.portfolioBalance")}
+          icon={
+            portfolioTotals.balance !== null && !isPortfolioBalancePositive ? (
+              <TrendingDown
+                className="h-4 w-4 text-rose-600 dark:text-rose-400"
+                aria-hidden="true"
+              />
+            ) : (
+              <TrendingUp
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+            )
+          }
+          value={
+            portfolioTotals.balance !== null ? (
+              <div className="space-y-1">
+                <div
+                  className={cn(
+                    "text-2xl font-bold tracking-tight sm:text-[26px] tabular-nums",
+                    isPortfolioBalancePositive
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-700 dark:text-rose-400"
+                  )}
+                >
+                  {portfolioTotals.balance > 0 ? "+" : ""}
+                  {formatCurrency(portfolioTotals.balance)}
+                </div>
+                <Badge variant="default" className="text-[10px] tabular-nums">
+                  {t("portfolio.scopeQuotedOnly")}{" "}
+                  {portfolioTotals.projectsWithCompleteQuote}{" "}
+                  {t("portfolio.quotedProjectsWord")}
+                </Badge>
+              </div>
+            ) : (
+              <MissingValue
+                size="kpi"
+                showIcon
+                label={t("state.pendingQuote")}
+                tooltip={t("portfolio.awaitingComplete")}
+              />
+            )
+          }
+          meta={
+            portfolioTotals.balancePercent !== null ? (
+              <span className="tabular-nums">
+                <strong
+                  className={cn(
+                    "font-semibold",
+                    isPortfolioBalancePositive
+                      ? "text-emerald-700 dark:text-emerald-400"
+                      : "text-rose-700 dark:text-rose-400"
+                  )}
+                >
+                  {Math.abs(portfolioTotals.balancePercent).toFixed(1)}%{" "}
+                  {isPortfolioBalancePositive
+                    ? t("portfolio.underBudget")
+                    : t("portfolio.overBudget")}
+                </strong>{" "}
+                {t("portfolio.onQuotedProjects")}
               </span>
-              {portfolioTotals.balance !== null && !isPortfolioBalancePositive ? (
-                <TrendingDown className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-              ) : (
-                <TrendingUp className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              )}
-            </div>
-            <div
-              className={cn(
-                "mt-2 text-3xl font-bold tracking-tight tabular-nums",
-                portfolioTotals.balance === null
-                  ? "text-slate-400 dark:text-slate-500"
-                  : isPortfolioBalancePositive
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-rose-700 dark:text-rose-400"
-              )}
-            >
-              {portfolioTotals.balance !== null
-                ? `${portfolioTotals.balance > 0 ? "+" : ""}${formatCurrency(portfolioTotals.balance)}`
-                : "—"}
-            </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {portfolioTotals.balancePercent !== null ? (
-                <>
-                  <strong
-                    className={cn(
-                      "font-semibold",
-                      isPortfolioBalancePositive
-                        ? "text-emerald-700 dark:text-emerald-400"
-                        : "text-rose-700 dark:text-rose-400"
-                    )}
-                  >
-                    {Math.abs(portfolioTotals.balancePercent).toFixed(1)}%{" "}
-                    {isPortfolioBalancePositive
-                      ? t("portfolio.underBudget")
-                      : t("portfolio.overBudget")}
-                  </strong>{" "}
-                  {t("portfolio.onQuotedProjects")}
-                </>
-              ) : (
-                t("portfolio.awaitingComplete")
-              )}
-            </p>
-          </CardContent>
-        </Card>
+            ) : (
+              t("portfolio.awaitingComplete")
+            )
+          }
+        />
 
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="uppercase text-xs font-medium tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                {t("portfolio.kpiAlerts")}
+        <KpiCard
+          label={t("portfolio.kpiAlerts")}
+          infoTip={t("kpiTip.portfolioAlerts")}
+          icon={
+            portfolioTotals.totalAlerts > 0 ? (
+              <AlertTriangle
+                className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                aria-hidden="true"
+              />
+            ) : (
+              <CheckCircle2
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+            )
+          }
+          value={
+            <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px]">
+                {portfolioTotals.totalAlerts}
               </span>
-              {portfolioTotals.totalAlerts > 0 ? (
-                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              )}
+              <span className="font-sans text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+                {portfolioTotals.totalAlerts === 1
+                  ? t("common.item")
+                  : t("common.items")}
+              </span>
             </div>
-            <div className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-              {portfolioTotals.totalAlerts}
-            </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-[#94A3B8] tabular-nums">
-              {t("portfolio.itemsReviewPending")}{" "}
+          }
+          meta={
+            <span className="tabular-nums">
+              {t("portfolio.itemsNeedingAction")}{" "}
               <strong
                 className={cn(
                   "font-semibold",
@@ -286,14 +547,19 @@ export function PortfolioView() {
                 {portfolioTotals.overBudgetCount}{" "}
                 {t("portfolio.projectsInDeficit")}
               </strong>
-            </p>
-          </CardContent>
-        </Card>
+            </span>
+          }
+        />
       </div>
 
       {/* Filters & Toolbar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-[#1F2937] dark:bg-[#111827] md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-1">
+      <div className="space-y-2.5 rounded-xl border border-slate-200/90 bg-white p-3 shadow-[var(--shadow-card)] dark:border-[#1F2937] dark:bg-[#111827]">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          role="group"
+          aria-label={t("workspace.status")}
+          className="flex flex-wrap items-center gap-1"
+        >
           {(
             [
               { key: "all", label: `${t("common.all")} (${projects.length})` },
@@ -303,88 +569,163 @@ export function PortfolioView() {
               { key: "over_budget", label: t("portfolio.filterOverBudget") },
               { key: "archived", label: t("status.archived") },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setStatusFilter(tab.key)}
-              className={cn(
-                "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
-                statusFilter === tab.key
-                  ? "bg-[#3B82F6] text-white hover:bg-[#2563EB]"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ).map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setStatusFilter(tab.key)}
+                className={cn(
+                  "min-h-8 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
+                  active
+                    ? "bg-[#2563EB] text-white hover:bg-[#1D4ED8]"
+                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC]"
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative w-full md:w-64">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
+          <div className="relative flex-1 lg:w-64 lg:flex-none">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-500 dark:text-slate-400"
+              aria-hidden="true"
+            />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("portfolio.searchPlaceholder")}
-              className="h-8 pl-8 text-xs"
+              aria-label={t("portfolio.searchPlaceholder")}
+              className="h-8 pl-8 pr-8 text-xs"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                aria-label={t("a11y.clearSearch")}
+                className="absolute right-1.5 top-1 flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-slate-400 dark:hover:bg-[#1F2937] dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
-          <div className="flex rounded-lg border border-slate-200 p-0.5 dark:border-[#1F2937]">
+
+          {/* Table / Grid View Toggle (visible on md+ where table view applies) */}
+          <div
+            role="group"
+            aria-label={t("portfolio.tableView")}
+            className="hidden rounded-lg border border-slate-200 bg-slate-50 p-0.5 md:flex dark:border-slate-700/80 dark:bg-[#090D16]"
+          >
             <button
               type="button"
               onClick={() => setViewMode("table")}
               aria-label={t("portfolio.tableView")}
+              aria-pressed={viewMode === "table"}
+              title={t("portfolio.tableView")}
               className={cn(
-                "rounded-md p-1.5 transition-colors cursor-pointer",
+                "flex h-7 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
                 viewMode === "table"
-                  ? "bg-slate-100 text-slate-900 dark:bg-[#1F2937] dark:text-[#F8FAFC]"
-                  : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  ? "bg-white text-slate-900 shadow-xs dark:bg-[#1F2937] dark:text-[#F8FAFC]"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               )}
             >
-              <List className="h-3.5 w-3.5" />
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={() => setViewMode("grid")}
               aria-label={t("portfolio.gridView")}
+              aria-pressed={viewMode === "grid"}
+              title={t("portfolio.gridView")}
               className={cn(
-                "rounded-md p-1.5 transition-colors cursor-pointer",
+                "flex h-7 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
                 viewMode === "grid"
-                  ? "bg-slate-100 text-slate-900 dark:bg-[#1F2937] dark:text-[#F8FAFC]"
-                  : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  ? "bg-white text-slate-900 shadow-xs dark:bg-[#1F2937] dark:text-[#F8FAFC]"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               )}
             >
-              <LayoutGrid className="h-3.5 w-3.5" />
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
+        </div>
+
+        {/* Active Filters & Result Count Bar */}
+        {hasActiveFilters && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs dark:border-[#1F2937]">
+            <div className="flex flex-wrap items-center gap-1.5 text-slate-600 dark:text-[#94A3B8]">
+              <span className="font-medium">{t("common.activeFilters")}</span>
+              {statusFilter !== "all" && (
+                <Badge variant="cobalt">
+                  {statusFilter === "over_budget"
+                    ? t("portfolio.filterOverBudget")
+                    : t(`status.${statusFilter}`)}
+                </Badge>
+              )}
+              {search.trim() && (
+                <Badge variant="default">&ldquo;{search.trim()}&rdquo;</Badge>
+              )}
+              <span className="tabular-nums">
+                • {t("common.showing")}{" "}
+                <strong className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                  {filtered.length}
+                </strong>{" "}
+                {t("common.of")} {projects.length} {t("portfolio.projectsWord")}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setStatusFilter("all");
+              }}
+              className="rounded px-2 py-1 text-xs font-medium text-[#2563EB] hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE] dark:hover:bg-[#3B82F6]/15 cursor-pointer"
+            >
+              {t("common.clearFilters")}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Table / Grid / Clean Empty State */}
+      {/* Table / Responsive Cards / Clean Empty State */}
       {filtered.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-400 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-500">
-              <FolderPlus className="h-5 w-5" />
-            </div>
-            <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-[#F8FAFC]">
-              {projects.length === 0
-                ? t("portfolio.emptyTitleZero")
-                : t("portfolio.emptyTitleFilter")}
-            </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-[#94A3B8]">
-              {projects.length === 0
-                ? t("portfolio.emptyDescZero")
-                : t("portfolio.emptyDescFilter")}
-            </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <EmptyState
+          icon={<FolderPlus className="h-5 w-5" aria-hidden="true" />}
+          title={
+            projects.length === 0
+              ? t("portfolio.emptyTitleZero")
+              : t("portfolio.emptyTitleFilter")
+          }
+          description={
+            projects.length === 0
+              ? t("portfolio.emptyDescZero")
+              : t("portfolio.emptyDescFilter")
+          }
+          actions={
+            <>
+              {hasActiveFilters && projects.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  }}
+                >
+                  {t("common.clearFilters")}
+                </Button>
+              )}
               <Button
                 variant="primary"
                 size="sm"
                 onClick={() => setIsNewOpen(true)}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("portfolio.newProject")}
               </Button>
               {!isDemoMode && projects.length === 0 && (
@@ -396,312 +737,232 @@ export function PortfolioView() {
                   {t("portfolio.seedButton")}
                 </Button>
               )}
-            </div>
-          </CardContent>
-        </Card>
-      ) : viewMode === "table" ? (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#94A3B8]">
-                  <th className="px-4 py-3">{t("portfolio.colProject")}</th>
-                  <th className="px-3 py-3">{t("portfolio.colRevision")}</th>
-                  <th className="px-3 py-3 text-right">
-                    {t("portfolio.colMaterialBudget")}
-                  </th>
-                  <th className="px-3 py-3 text-right">
-                    {t("portfolio.colEquipBudget")}
-                  </th>
-                  <th className="px-3 py-3">{t("portfolio.colHealth")}</th>
-                  <th className="px-3 py-3 text-right">
-                    {t("portfolio.colBestQuote")}
-                  </th>
-                  <th className="px-3 py-3 text-right">
-                    {t("portfolio.colBalance")}
-                  </th>
-                  <th className="px-4 py-3 text-right">
-                    {t("portfolio.colAction")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
-                {filtered.map(({ project, analytics }) => {
-                  const isPositive =
-                    analytics.balanceVsBudget !== null &&
-                    analytics.balanceVsBudget >= 0;
-
-                  return (
-                    <tr
-                      key={project.id}
-                      className="group transition-colors hover:bg-slate-50/80 dark:hover:bg-[#1F2937]/60"
-                    >
-                      <td className="px-4 py-3.5">
-                        <Link
-                          href={`/project?id=${project.id}&tab=overview`}
-                          className="text-sm font-semibold text-slate-900 hover:text-[#3B82F6] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE]"
-                        >
-                          {project.name}
-                        </Link>
-                        <div className="mt-1 flex items-center gap-2">
-                          <ProjectStatusBadge status={project.status} />
-                          {project.location && (
-                            <span className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                              {project.location}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3.5">
-                        <Badge variant="default" className="font-mono text-[11px]">
-                          {project.revision}
-                        </Badge>
-                      </td>
-
-                      <td className="px-3 py-3.5 text-right font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-                        {formatCurrency(analytics.materialBudget)}
-                      </td>
-
-                      <td className="px-3 py-3.5 text-right font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-                        {formatCurrency(analytics.equipmentFuelBudget)}
-                      </td>
-
-                      <td className="px-3 py-3.5">
-                        {analytics.totalItems === 0 ? (
-                          <Link
-                            href={`/project/import?id=${project.id}`}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE]"
-                          >
-                            <FileSpreadsheet className="h-3.5 w-3.5" />
-                            {t("portfolio.importMbtCta")}
-                          </Link>
-                        ) : (
-                          <div className="w-48 space-y-1.5">
-                            <div className="flex items-center justify-between text-[11px] tabular-nums">
-                              <span className="font-medium text-slate-700 dark:text-slate-200">
-                                {analytics.itemsWithBothQty}/
-                                {analytics.totalItems} {t("portfolio.checked")}
-                              </span>
-                              <span className="text-slate-500 dark:text-[#94A3B8]">
-                                {analytics.itemsWithBothQtyPercent}%
-                              </span>
-                            </div>
-                            <ProjectHealthBar analytics={analytics} size="sm" />
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-3 py-3.5 text-right tabular-nums">
-                        {analytics.consolidatedProjectTotal !== null ? (
-                          <div>
-                            <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                              {formatCurrency(
-                                analytics.consolidatedProjectTotal
-                              )}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                              {analytics.quotedCategoriesCount}/
-                              {analytics.activeCategoriesCount}{" "}
-                              {t("vendors.categoriesWord")}
-                            </div>
-                          </div>
-                        ) : (
-                          <Link
-                            href={`/project?id=${project.id}&tab=vendors`}
-                            className="text-[11px] font-medium text-[#3B82F6] hover:underline dark:text-[#22D3EE]"
-                          >
-                            {t("portfolio.addQuotesCta")}
-                          </Link>
-                        )}
-                      </td>
-
-                      <td className="px-3 py-3.5 text-right tabular-nums">
-                        {analytics.balanceVsBudget !== null ? (
-                          <div>
-                            <div
-                              className={cn(
-                                "font-semibold",
-                                isPositive
-                                  ? "text-emerald-700 dark:text-emerald-400"
-                                  : "text-rose-700 dark:text-rose-400"
-                              )}
-                            >
-                              {analytics.balanceVsBudget > 0 ? "+" : ""}
-                              {formatCurrency(analytics.balanceVsBudget)}
-                            </div>
-                            <div
-                              className={cn(
-                                "text-[11px] font-medium",
-                                isPositive
-                                  ? "text-emerald-600 dark:text-emerald-400/90"
-                                  : "text-rose-600 dark:text-rose-400/90"
-                              )}
-                            >
-                              {formatPercent(analytics.balanceVsBudgetPercent)}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 dark:text-slate-500">
-                            —
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <Link href={`/project?id=${project.id}&tab=overview`}>
-                            <Button variant="outline" size="sm">
-                              {t("common.open")}
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Button>
-                          </Link>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setProjectToDelete(project)}
-                            title={t("deleteProject.tooltip")}
-                            aria-label={t("deleteProject.tooltip")}
-                            className="text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+            </>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map(({ project, analytics }) => {
-            const isPositive =
-              analytics.balanceVsBudget !== null &&
-              analytics.balanceVsBudget >= 0;
+        <>
+          {/* Mobile stacked cards (always shown below md to prevent squished tables) */}
+          {viewMode === "table" && (
+            <div className="grid grid-cols-1 gap-4 md:hidden">
+              {filtered.map((entry) => renderProjectCard(entry))}
+            </div>
+          )}
 
-            return (
-              <Card
-                key={project.id}
-                className="flex flex-col justify-between transition-colors hover:border-slate-300 dark:hover:border-slate-700"
-              >
-                <CardContent className="p-5 space-y-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="default" className="font-mono text-[10px]">
-                        {project.revision}
-                      </Badge>
-                      <ProjectStatusBadge status={project.status} />
-                    </div>
-                    <Link
-                      href={`/project?id=${project.id}&tab=overview`}
-                      className="mt-2 block text-sm font-semibold text-slate-900 hover:text-[#3B82F6] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE]"
-                    >
-                      {project.name}
-                    </Link>
-                    {project.location && (
-                      <p className="text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                        {project.location}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs dark:border-[#1F2937] dark:bg-[#090D16] tabular-nums">
-                    <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+          {/* Desktop/Tablet Table View */}
+          {viewMode === "table" ? (
+            <Card className="hidden overflow-hidden md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]">
+                      <th
+                        scope="col"
+                        className="sticky left-0 z-10 bg-slate-50 px-4 py-3 dark:bg-[#0D1321]"
+                      >
+                        {t("portfolio.colProject")}
+                      </th>
+                      <th scope="col" className="px-3 py-3">
+                        {t("portfolio.colRevision")}
+                      </th>
+                      <th scope="col" className="px-3 py-3 text-right">
                         {t("portfolio.colMaterialBudget")}
-                      </span>
-                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                        {formatCurrency(analytics.materialBudget)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+                      </th>
+                      <th scope="col" className="px-3 py-3 text-right">
                         {t("portfolio.colEquipBudget")}
-                      </span>
-                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                        {formatCurrency(analytics.equipmentFuelBudget)}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+                      </th>
+                      <th scope="col" className="px-3 py-3">
+                        {t("portfolio.colHealth")}
+                      </th>
+                      <th scope="col" className="px-3 py-3 text-right">
                         {t("portfolio.colBestQuote")}
-                      </span>
-                      <p className="mt-0.5 font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                        {analytics.consolidatedProjectTotal !== null
-                          ? formatCurrency(analytics.consolidatedProjectTotal)
-                          : t("portfolio.awaiting")}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+                      </th>
+                      <th scope="col" className="px-3 py-3 text-right">
                         {t("portfolio.colBalance")}
-                      </span>
-                      <p
-                        className={cn(
-                          "mt-0.5 font-semibold",
-                          analytics.balanceVsBudget === null
-                            ? "text-slate-400 dark:text-slate-500"
-                            : isPositive
-                              ? "text-emerald-700 dark:text-emerald-400"
-                              : "text-rose-700 dark:text-rose-400"
-                        )}
-                      >
-                        {analytics.balanceVsBudget !== null
-                          ? `${analytics.balanceVsBudget > 0 ? "+" : ""}${formatCurrency(analytics.balanceVsBudget)} (${formatPercent(analytics.balanceVsBudgetPercent)})`
-                          : "—"}
-                      </p>
-                    </div>
-                  </div>
+                      </th>
+                      <th scope="col" className="px-4 py-3 text-right">
+                        {t("portfolio.colAction")}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
+                    {filtered.map(({ project, analytics }) => {
+                      const isPositive =
+                        analytics.balanceVsBudget !== null &&
+                        analytics.balanceVsBudget >= 0;
 
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] tabular-nums">
-                      <span className="text-slate-600 dark:text-[#94A3B8]">
-                        {t("portfolio.healthShort")}{" "}
-                        {analytics.itemsWithBothQty}/{analytics.totalItems}{" "}
-                        {t("portfolio.withBothQty")}
-                      </span>
-                      <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                        {analytics.itemsWithBothQtyPercent}%
-                      </span>
-                    </div>
-                    <ProjectHealthBar analytics={analytics} size="sm" />
-                  </div>
+                      return (
+                        <tr
+                          key={project.id}
+                          className="group bg-white transition-colors hover:bg-slate-50/90 dark:bg-[#111827] dark:hover:bg-[#182234]"
+                        >
+                          <td className="sticky left-0 z-10 bg-white px-4 py-3.5 group-hover:bg-slate-50/90 dark:bg-[#111827] dark:group-hover:bg-[#182234]">
+                            <Link
+                              href={`/project?id=${project.id}&tab=overview`}
+                              className="rounded text-sm font-semibold text-slate-900 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#F8FAFC] dark:hover:text-[#22D3EE]"
+                            >
+                              {project.name}
+                            </Link>
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                              <ProjectStatusBadge status={project.status} />
+                              {project.location && (
+                                <span className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                                  {project.location}
+                                </span>
+                              )}
+                            </div>
+                          </td>
 
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 dark:border-[#1F2937]">
-                    <span className="text-[11px] text-slate-500 dark:text-[#94A3B8] tabular-nums">
-                      {analytics.alertsCount > 0
-                        ? `${analytics.alertsCount} ${t("portfolio.pendingAlertsCount")}`
-                        : t("portfolio.noPendingAlerts")}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <Link href={`/project?id=${project.id}&tab=overview`}>
-                        <Button variant="outline" size="sm">
-                          {t("common.open")}
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Button>
-                      </Link>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setProjectToDelete(project)}
-                        title={t("deleteProject.tooltip")}
-                        aria-label={t("deleteProject.tooltip")}
-                        className="text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+                          <td className="px-3 py-3.5">
+                            <Badge
+                              variant="default"
+                              className="font-mono text-[11px]"
+                            >
+                              {project.revision}
+                            </Badge>
+                          </td>
+
+                          <td className="px-3 py-3.5 text-right font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                            {formatCurrency(analytics.materialBudget)}
+                          </td>
+
+                          <td className="px-3 py-3.5 text-right font-medium text-slate-800 dark:text-slate-200 tabular-nums">
+                            {formatCurrency(analytics.equipmentFuelBudget)}
+                          </td>
+
+                          <td className="px-3 py-3.5">
+                            {analytics.totalItems === 0 ? (
+                              <Link
+                                href={`/project/import?id=${project.id}`}
+                                className="inline-flex items-center gap-1 rounded text-xs font-medium text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE]"
+                              >
+                                <FileSpreadsheet
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                {t("portfolio.importMbtCta")}
+                              </Link>
+                            ) : (
+                              <div className="w-48 space-y-1.5">
+                                <div className="flex items-center justify-between text-[11px] tabular-nums">
+                                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                                    {analytics.itemsWithBothQty}/
+                                    {analytics.totalItems}{" "}
+                                    {t("portfolio.checked")}
+                                  </span>
+                                  <span className="text-slate-600 dark:text-[#94A3B8]">
+                                    {analytics.itemsWithBothQtyPercent}%
+                                  </span>
+                                </div>
+                                <ProjectHealthBar
+                                  analytics={analytics}
+                                  size="sm"
+                                />
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3.5 text-right tabular-nums">
+                            {analytics.consolidatedProjectTotal !== null ? (
+                              <div>
+                                <div className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                                  {formatCurrency(
+                                    analytics.consolidatedProjectTotal
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                                  {analytics.quotedCategoriesCount}/
+                                  {analytics.activeCategoriesCount}{" "}
+                                  {t("vendors.categoriesWord")}
+                                </div>
+                              </div>
+                            ) : (
+                              <Link
+                                href={`/project?id=${project.id}&tab=vendors`}
+                                className="rounded font-sans text-xs font-medium text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE]"
+                              >
+                                {t("portfolio.addQuotesCta")}
+                              </Link>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3.5 text-right tabular-nums">
+                            {analytics.balanceVsBudget !== null ? (
+                              <div>
+                                <div
+                                  className={cn(
+                                    "font-semibold",
+                                    isPositive
+                                      ? "text-emerald-700 dark:text-emerald-400"
+                                      : "text-rose-700 dark:text-rose-400"
+                                  )}
+                                >
+                                  {analytics.balanceVsBudget > 0 ? "+" : ""}
+                                  {formatCurrency(analytics.balanceVsBudget)}
+                                </div>
+                                <div
+                                  className={cn(
+                                    "text-[11px] font-medium",
+                                    isPositive
+                                      ? "text-emerald-700 dark:text-emerald-400/90"
+                                      : "text-rose-700 dark:text-rose-400/90"
+                                  )}
+                                >
+                                  {formatPercent(
+                                    analytics.balanceVsBudgetPercent
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <MissingValue
+                                label={t("state.pendingQuote")}
+                                tooltip={t("portfolio.awaitingComplete")}
+                              />
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <Link
+                                href={`/project?id=${project.id}&tab=overview`}
+                              >
+                                <Button variant="outline" size="sm">
+                                  {t("common.open")}
+                                  <ArrowUpRight
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                  />
+                                </Button>
+                              </Link>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => setProjectToDelete(project)}
+                                title={t("deleteProject.tooltip")}
+                                aria-label={`${t("deleteProject.tooltip")}: ${project.name}`}
+                                className="text-slate-500 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                              >
+                                <Trash2
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {filtered.map((entry) => renderProjectCard(entry))}
+            </div>
+          )}
+        </>
       )}
 
       <NewProjectModal open={isNewOpen} onClose={() => setIsNewOpen(false)} />

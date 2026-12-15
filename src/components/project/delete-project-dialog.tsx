@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { InlineBanner } from "@/components/ui/state-feedback";
 
 interface DeleteProjectDialogProps {
   project: Project | null;
@@ -48,11 +49,8 @@ export function DeleteProjectDialog({
       await deleteProject(project.id);
       onClose();
       onDeleted?.();
-    } catch (err) {
-      console.error("Erro ao excluir projeto:", err);
-      setError(
-        err instanceof Error ? err.message : t("deleteProject.error")
-      );
+    } catch {
+      setError(t("deleteProject.error"));
       setIsDeleting(false);
     }
   };
@@ -111,11 +109,7 @@ export function DeleteProjectDialog({
           </ul>
         </div>
 
-        {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
-            {error}
-          </div>
-        )}
+        {error && <InlineBanner tone="error">{error}</InlineBanner>}
 
         <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
           <Button

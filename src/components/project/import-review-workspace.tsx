@@ -45,7 +45,12 @@ import {
   splitReviewItem,
   switchTakeoffItemsMode,
 } from "@/lib/excel";
-import { MATERIAL_CATEGORIES, MaterialCategory } from "@/lib/types";
+import { MaterialCategory } from "@/lib/types";
+import {
+  getDefaultMaterialCategories,
+  loadSavedMaterialCategories,
+  resolveProjectCategories,
+} from "@/lib/material-categories";
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
@@ -158,6 +163,17 @@ export function ImportReviewWorkspace({
     const parsedRows = reviewItemsToParsedRows(items);
     return mergeImportedMaterials(project.materials, parsedRows, mode);
   }, [project, items, mode]);
+
+  const availableCategories = useMemo(
+    () =>
+      resolveProjectCategories(
+        typeof window !== "undefined"
+          ? loadSavedMaterialCategories()
+          : getDefaultMaterialCategories(),
+        project
+      ),
+    [project]
+  );
 
   const filteredItems = useMemo(() => {
     return items.filter((it) => {
@@ -1024,7 +1040,7 @@ export function ImportReviewWorkspace({
                       className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 focus:border-[#3B82F6] focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200"
                     >
                       <option value="all">{t("materials.allCategories")}</option>
-                      {MATERIAL_CATEGORIES.map((cat) => (
+                      {availableCategories.map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
                         </option>
@@ -1417,7 +1433,7 @@ export function ImportReviewWorkspace({
                                   }
                                   className="h-7 w-full rounded border border-slate-200 bg-white px-2 text-xs text-slate-700 focus:border-[#3B82F6] focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200"
                                 >
-                                  {MATERIAL_CATEGORIES.map((cat) => (
+                                  {availableCategories.map((cat) => (
                                     <option key={cat} value={cat}>
                                       {cat}
                                     </option>
@@ -1828,7 +1844,7 @@ export function ImportReviewWorkspace({
                   }
                   className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC]"
                 >
-                  {MATERIAL_CATEGORIES.map((cat) => (
+                  {availableCategories.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>

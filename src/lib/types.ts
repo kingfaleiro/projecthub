@@ -10,7 +10,8 @@ export const MATERIAL_CATEGORIES = [
   "Other",
 ] as const;
 
-export type MaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
+export type DefaultMaterialCategory = (typeof MATERIAL_CATEGORIES)[number];
+export type MaterialCategory = string;
 
 export type CheckStatus =
   | "Add unit"

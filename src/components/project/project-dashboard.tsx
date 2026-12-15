@@ -1,42 +1,40 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   AlertTriangle,
   ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   Award,
   BarChart3,
   CheckCircle2,
   CheckSquare,
   Clock,
-  DollarSign,
+  FileDown,
   FileSpreadsheet,
   HelpCircle,
+  Loader2,
   Lock,
-  PieChart as PieChartIcon,
   Plus,
   Scale,
   TrendingDown,
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { MaterialCategory, Project, ProjectAnalytics } from "@/lib/types";
 import { useI18n } from "@/lib/i18n";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import {
+  computeFinancialPerformance,
+  evaluateProjectForAnalytics,
+} from "@/lib/analytics";
+import {
+  buildAnalyticsPdfReport,
+  triggerAnalyticsPdfDownload,
+} from "@/lib/analytics-pdf";
 import {
   Card,
   CardContent,
@@ -49,6 +47,7 @@ import { Button } from "@/components/ui/button";
 import { ProjectHealthBar } from "@/components/ui/project-health-bar";
 import {
   EmptyState,
+  InlineBanner,
   KpiCard,
   MissingValue,
 } from "@/components/ui/state-feedback";
@@ -63,44 +62,94 @@ interface ProjectDashboardProps {
   ) => void;
 }
 
-// Accessible, theme-balanced chart fills (higher visibility on both light & dark cards)
-const CHART_STATUS_COLORS: Record<string, string> = {
-  Match: "#10B981",
-  Under: "#06B6D4",
-  Over: "#F43F5E",
-  "Unit review": "#F59E0B",
-  "No final qty": "#94A3B8",
-  "No MBT qty": "#64748B",
-};
-
-const CHART_STATUS_ICONS: Record<
+const STATUS_META: Record<
   string,
-  React.ComponentType<{ className?: string }>
+  {
+    colorClass: string;
+    icon: React.ComponentType<{ className?: string }>;
+    group: "attention" | "checked";
+  }
 > = {
-  Match: CheckCircle2,
-  Under: ArrowDownRight,
-  Over: AlertTriangle,
-  "Unit review": AlertCircle,
-  "No final qty": Clock,
-  "No MBT qty": HelpCircle,
+  Over: {
+    colorClass: "text-rose-600 dark:text-rose-400",
+    icon: AlertTriangle,
+    group: "attention",
+  },
+  "Unit review": {
+    colorClass: "text-amber-600 dark:text-amber-400",
+    icon: AlertCircle,
+    group: "attention",
+  },
+  "No final qty": {
+    colorClass: "text-slate-500 dark:text-slate-400",
+    icon: Clock,
+    group: "attention",
+  },
+  "No MBT qty": {
+    colorClass: "text-slate-500 dark:text-slate-400",
+    icon: HelpCircle,
+    group: "attention",
+  },
+  Match: {
+    colorClass: "text-emerald-600 dark:text-emerald-400",
+    icon: CheckCircle2,
+    group: "checked",
+  },
+  Under: {
+    colorClass: "text-cyan-600 dark:text-[#22D3EE]",
+    icon: ArrowDownRight,
+    group: "checked",
+  },
 };
 
 export function ProjectDashboard({
+  project,
   analytics,
   onNavigateTab,
 }: ProjectDashboardProps) {
-  const { t } = useI18n();
-  const [chartType, setChartType] = useState<"bar" | "donut">("bar");
+  const { t, locale } = useI18n();
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const handleExportProjectPdf = () => {
+    setIsExportingPdf(true);
+    setExportFeedback(null);
+    try {
+      const evaluated = evaluateProjectForAnalytics(project);
+      const summary = computeFinancialPerformance([evaluated]);
+      const result = buildAnalyticsPdfReport({
+        mode: "project",
+        summary,
+        filters: {
+          period: "all",
+          projectId: project.id,
+          status: "all",
+        },
+        selectedProjectName: project.name,
+        totalPortfolioProjectsCount: 1,
+        locale,
+        generatedAt: new Date(),
+      });
+      triggerAnalyticsPdfDownload(result);
+      setExportFeedback({
+        tone: "success",
+        text: `${t("dashboard.exportProjectPdfSuccess")} ${result.pageCount} ${t("materials.exportSuccessPages")}.`,
+      });
+    } catch {
+      setExportFeedback({
+        tone: "error",
+        text: t("dashboard.exportProjectPdfError"),
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   const isBalancePositive =
     analytics.balanceVsBudget !== null && analytics.balanceVsBudget >= 0;
-
-  const chartData = analytics.dashboardStatusDistribution.map((entry) => ({
-    ...entry,
-    displayColor: CHART_STATUS_COLORS[entry.key] ?? entry.color,
-  }));
-
-  const nonZeroDonutData = chartData.filter((d) => d.count > 0);
 
   const hasAnyVendorPrices = analytics.vendorSummaries.some(
     (v) => v.quotedItemsCount > 0
@@ -114,6 +163,11 @@ export function ProjectDashboard({
     analytics.statusCounts["Match"] +
     analytics.statusCounts["Under"] +
     analytics.statusCounts["Over"];
+
+  const pendingCategoriesCount = Math.max(
+    0,
+    analytics.activeCategoriesCount - analytics.quotedCategoriesCount
+  );
 
   const categoriesReadyForQuote = analytics.categoryAnalytics.filter(
     (c) => c.eligibleItems.length > 0
@@ -129,9 +183,28 @@ export function ProjectDashboard({
         ? t("overview.blockerNoEligible")
         : t("overview.blockerNoComplete");
 
+  const attentionStatuses = analytics.dashboardStatusDistribution.filter(
+    (entry) => STATUS_META[entry.key]?.group === "attention"
+  );
+  const checkedStatuses = analytics.dashboardStatusDistribution.filter(
+    (entry) => STATUS_META[entry.key]?.group === "checked"
+  );
+
+  const projectAnalyticsHref = `/analytics?project=${encodeURIComponent(project.id)}`;
+
   return (
     <div className="space-y-5">
-      {/* Executive KPI Row */}
+      {exportFeedback && (
+        <InlineBanner
+          tone={exportFeedback.tone}
+          onDismiss={() => setExportFeedback(null)}
+          dismissLabel={t("common.dismiss")}
+        >
+          {exportFeedback.text}
+        </InlineBanner>
+      )}
+
+      {/* Operational KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label={`${t("dashboard.kpiTotalBudget")} (USD)`}
@@ -204,7 +277,7 @@ export function ProjectDashboard({
           icon={
             analytics.balanceVsBudget !== null && !isBalancePositive ? (
               <TrendingDown
-                className="h-4 w-4 text-rose-600 dark:text-rose-400"
+                className="h-4 w-4 text-amber-600 dark:text-amber-400"
                 aria-hidden="true"
               />
             ) : (
@@ -248,7 +321,7 @@ export function ProjectDashboard({
                     "font-semibold",
                     isBalancePositive
                       ? "text-emerald-700 dark:text-emerald-400"
-                      : "text-rose-700 dark:text-rose-400"
+                      : "text-amber-700 dark:text-amber-400"
                   )}
                 >
                   {analytics.balanceVsBudget > 0 ? "+" : ""}
@@ -267,55 +340,66 @@ export function ProjectDashboard({
         />
 
         <KpiCard
-          label={t("dashboard.kpiSavings")}
-          infoTip={t("kpiTip.overviewSavings")}
+          label={t("dashboard.kpiOperationalTitle")}
+          infoTip={t("dashboard.kpiOperationalTip")}
           icon={
-            <DollarSign
-              className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            />
-          }
-          value={
-            analytics.consolidatedSavingsVsNextOffer !== null ? (
-              <div className="text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400 sm:text-[26px] tabular-nums">
-                {formatCurrency(analytics.consolidatedSavingsVsNextOffer)}
-              </div>
+            analytics.alertsCount > 0 || pendingCategoriesCount > 0 ? (
+              <AlertTriangle
+                className="h-4 w-4 text-amber-600 dark:text-amber-400"
+                aria-hidden="true"
+              />
             ) : (
-              <MissingValue
-                size="kpi"
-                showIcon
-                label={t("state.needsTwoQuotes")}
-                tooltip={t("kpiTip.overviewSavings")}
+              <CheckCircle2
+                className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
               />
             )
           }
-          meta={
-            analytics.consolidatedSavingsVsNextOffer !== null ? (
-              t("dashboard.savingsCategoriesHint")
-            ) : (
-              <>
-                {t("dashboard.availableWith2Plus")}{" "}
-                <strong className="font-semibold text-slate-800 dark:text-slate-200">
-                  {t("dashboard.twoPlusComplete")}
-                </strong>{" "}
-                <span className="tabular-nums">
-                  ({t("dashboard.currentCount")}: {analytics.quotedCategoriesCount}/
-                  {analytics.activeCategoriesCount})
+          value={
+            analytics.alertsCount > 0 ? (
+              <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
+                <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC] sm:text-[26px]">
+                  {analytics.alertsCount}
                 </span>
-              </>
+                <span className="font-sans text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+                  {t("dashboard.operationalItemsWord")}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-base font-semibold text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t("dashboard.operationalAllClear")}</span>
+              </div>
             )
+          }
+          meta={
+            <div className="space-y-1 tabular-nums">
+              <div className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  {pendingCategoriesCount}
+                </strong>{" "}
+                {t("dashboard.operationalCategoriesPending")}
+              </div>
+              <Link
+                href={projectAnalyticsHref}
+                className="inline-flex items-center gap-1 rounded font-sans text-xs font-medium text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-[#22D3EE]"
+              >
+                <BarChart3 className="h-3 w-3" aria-hidden="true" />
+                {t("dashboard.viewFinancialAnalytics")} →
+              </Link>
+            </div>
           }
         />
       </div>
 
-      {/* Main Section: Unified Material Check Health + Status Chart & Quotes by Category */}
+      {/* Focused Operational Workspace: Material Readiness & Quotes by Category */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* Material Status Chart + Integrated Health Bar (eliminates redundant standalone card) */}
+        {/* Left: Compact Operational Readiness Panel (replaces general Bar/Donut chart while preserving all status data) */}
         <Card className="lg:col-span-5">
           <CardHeader className="flex-row items-start justify-between gap-3 space-y-0 pb-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>{t("dashboard.statusDistTitle")}</CardTitle>
+                <CardTitle>{t("dashboard.readinessTitle")}</CardTitle>
                 <Badge variant="default" className="text-[10px] tabular-nums">
                   {analytics.totalItems}{" "}
                   {analytics.totalItems === 1
@@ -323,44 +407,10 @@ export function ProjectDashboard({
                     : t("common.items")}
                 </Badge>
               </div>
-              <CardDescription>{t("dashboard.statusDistDesc")}</CardDescription>
-            </div>
-            <div
-              role="group"
-              aria-label={t("a11y.chartViewMode")}
-              className="flex shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700/80 dark:bg-[#090D16]"
-            >
-              <button
-                type="button"
-                aria-pressed={chartType === "bar"}
-                onClick={() => setChartType("bar")}
-                className={cn(
-                  "flex min-h-7 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
-                  chartType === "bar"
-                    ? "bg-[#2563EB] text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
-                )}
-              >
-                <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("dashboard.chartBars")}
-              </button>
-              <button
-                type="button"
-                aria-pressed={chartType === "donut"}
-                onClick={() => setChartType("donut")}
-                className={cn(
-                  "flex min-h-7 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] cursor-pointer",
-                  chartType === "donut"
-                    ? "bg-[#2563EB] text-white"
-                    : "text-slate-600 hover:text-slate-900 dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]"
-                )}
-              >
-                <PieChartIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("dashboard.chartDonut")}
-              </button>
+              <CardDescription>{t("dashboard.readinessDesc")}</CardDescription>
             </div>
           </CardHeader>
-          <CardContent className="pt-2">
+          <CardContent className="space-y-4 pt-2">
             {analytics.totalItems === 0 ? (
               <EmptyState
                 compact
@@ -397,144 +447,191 @@ export function ProjectDashboard({
               />
             ) : (
               <>
-                <div className="mb-3 space-y-1">
+                <div className="space-y-1.5">
                   <ProjectHealthBar analytics={analytics} size="md" />
                   <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
                     {t("dashboard.healthHint")}
                   </p>
                 </div>
 
-                <div
-                  className="h-52 w-full"
-                  role="img"
-                  aria-label={`${t("dashboard.statusDistTitle")}: ${chartData
-                    .map((d) => `${d.label} ${d.count}`)
-                    .join(", ")}`}
-                >
-                  <ResponsiveContainer width="100%" height="100%">
-                    {chartType === "bar" ? (
-                      <BarChart
-                        data={chartData}
-                        margin={{ top: 10, right: 8, left: -20, bottom: 8 }}
-                      >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          vertical={false}
-                          stroke="var(--chart-grid)"
-                        />
-                        <XAxis
-                          dataKey="label"
-                          interval={0}
-                          tick={{ fontSize: 10, fill: "var(--chart-axis)" }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <YAxis
-                          allowDecimals={false}
-                          tick={{ fontSize: 11, fill: "var(--chart-axis)" }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip
-                          cursor={{ fill: "var(--chart-cursor)" }}
-                          contentStyle={{
-                            borderRadius: "8px",
-                            backgroundColor: "var(--chart-tooltip-bg)",
-                            border: "1px solid var(--chart-tooltip-border)",
-                            color: "var(--chart-tooltip-text)",
-                            fontSize: "12px",
-                          }}
-                          itemStyle={{ color: "var(--chart-tooltip-text)" }}
-                          labelStyle={{
-                            color: "var(--chart-tooltip-text)",
-                            fontWeight: 600,
-                          }}
-                        />
-                        <Bar
-                          dataKey="count"
-                          name={t("common.items")}
-                          radius={[5, 5, 0, 0]}
-                          maxBarSize={36}
-                        >
-                          {chartData.map((entry) => (
-                            <Cell key={entry.key} fill={entry.displayColor} />
-                          ))}
-                        </Bar>
-                      </BarChart>
-                    ) : (
-                      <PieChart>
-                        <Pie
-                          data={nonZeroDonutData}
-                          dataKey="count"
-                          nameKey="label"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={56}
-                          outerRadius={86}
-                          paddingAngle={3}
-                          stroke="var(--bg-surface)"
-                          strokeWidth={2}
-                        >
-                          {nonZeroDonutData.map((entry) => (
-                            <Cell key={entry.key} fill={entry.displayColor} />
-                          ))}
-                        </Pie>
-                        <Tooltip
-                          contentStyle={{
-                            borderRadius: "8px",
-                            backgroundColor: "var(--chart-tooltip-bg)",
-                            border: "1px solid var(--chart-tooltip-border)",
-                            color: "var(--chart-tooltip-text)",
-                            fontSize: "12px",
-                          }}
-                          itemStyle={{ color: "var(--chart-tooltip-text)" }}
-                        />
-                      </PieChart>
-                    )}
-                  </ResponsiveContainer>
+                {/* Grouped Operational Breakdown (all 6 status counts preserved without chart bloat) */}
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      {t("dashboard.attentionGroup")}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {attentionStatuses.map((item) => {
+                        const meta = STATUS_META[item.key];
+                        const StatusIcon = meta?.icon ?? AlertCircle;
+                        const pct =
+                          analytics.totalItems > 0
+                            ? Math.round(
+                                (item.count / analytics.totalItems) * 100
+                              )
+                            : 0;
+                        return (
+                          <div
+                            key={item.key}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-2 text-xs dark:border-slate-800 dark:bg-[#090D16]"
+                          >
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <StatusIcon
+                                className={cn(
+                                  "h-3.5 w-3.5 shrink-0",
+                                  meta?.colorClass
+                                )}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                {item.label}
+                              </span>
+                            </div>
+                            <span className="shrink-0 text-[11px] font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                              {item.count}{" "}
+                              <span className="font-normal text-slate-500 dark:text-slate-400">
+                                ({pct}%)
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      {t("dashboard.checkedGroup")}
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {checkedStatuses.map((item) => {
+                        const meta = STATUS_META[item.key];
+                        const StatusIcon = meta?.icon ?? CheckCircle2;
+                        const pct =
+                          analytics.totalItems > 0
+                            ? Math.round(
+                                (item.count / analytics.totalItems) * 100
+                              )
+                            : 0;
+                        return (
+                          <div
+                            key={item.key}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-2.5 py-2 text-xs dark:border-slate-800 dark:bg-[#090D16]"
+                          >
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <StatusIcon
+                                className={cn(
+                                  "h-3.5 w-3.5 shrink-0",
+                                  meta?.colorClass
+                                )}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                                {item.label}
+                              </span>
+                            </div>
+                            <span className="shrink-0 text-[11px] font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
+                              {item.count}{" "}
+                              <span className="font-normal text-slate-500 dark:text-slate-400">
+                                ({pct}%)
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 dark:border-[#1F2937] sm:grid-cols-3">
-                  {chartData.map((item) => {
-                    const StatusIcon =
-                      CHART_STATUS_ICONS[item.key] ?? CheckCircle2;
-                    const pct =
-                      analytics.totalItems > 0
-                        ? Math.round((item.count / analytics.totalItems) * 100)
-                        : 0;
-                    return (
-                      <div
-                        key={item.key}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200/70 bg-slate-50/80 px-2.5 py-1.5 text-xs dark:border-slate-800 dark:bg-[#090D16]"
-                      >
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <span
-                            style={{ color: item.displayColor }}
-                            className="shrink-0"
-                            aria-hidden="true"
-                          >
-                            <StatusIcon className="h-3.5 w-3.5" />
-                          </span>
-                          <span className="truncate text-[11px] font-medium text-slate-700 dark:text-slate-300">
-                            {item.label}
-                          </span>
-                        </div>
-                        <span className="shrink-0 text-[11px] font-semibold text-slate-900 dark:text-[#F8FAFC] tabular-nums">
-                          {item.count}{" "}
-                          <span className="font-normal text-slate-500 dark:text-slate-400">
-                            ({pct}%)
-                          </span>
-                        </span>
-                      </div>
-                    );
-                  })}
+                {/* Operational Quick Actions */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-[#1F2937]">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onNavigateTab("materials")}
+                  >
+                    <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("overview.ctaOpenMaterials")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      onNavigateTab("materials", { openImport: true })
+                    }
+                  >
+                    <FileSpreadsheet
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    />
+                    {t("dashboard.importMbtBtn")}
+                  </Button>
                 </div>
               </>
             )}
+
+            {/* Direct Handoff Banner to Dedicated Financial Performance Page & Project PDF Report */}
+            <div className="rounded-lg border border-blue-200/80 bg-blue-50/50 p-3 text-xs dark:border-blue-500/25 dark:bg-blue-500/10">
+              <div className="space-y-2.5">
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {t("dashboard.viewFinancialAnalyticsFull")}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-[#94A3B8]">
+                    {analytics.consolidatedSavingsVsNextOffer !== null ? (
+                      <>
+                        {t("dashboard.potentialSavingsPreview")}{" "}
+                        <strong className="font-semibold text-cyan-800 dark:text-[#22D3EE] tabular-nums">
+                          {analytics.consolidatedSavingsVsNextOffer > 0
+                            ? "+"
+                            : ""}
+                          {formatCurrency(
+                            analytics.consolidatedSavingsVsNextOffer
+                          )}
+                        </strong>
+                      </>
+                    ) : (
+                      t("dashboard.financialBannerHint")
+                    )}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link href={projectAnalyticsHref}>
+                    <Button variant="outline" size="sm">
+                      <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t("dashboard.viewFinancialAnalytics")}
+                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportProjectPdf}
+                    disabled={isExportingPdf}
+                  >
+                    {isExportingPdf ? (
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <FileDown
+                        className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#22D3EE]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {isExportingPdf
+                      ? t("materials.exportingBtn")
+                      : t("dashboard.exportProjectPdf")}
+                  </Button>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
-        {/* Per-Category Quotes Breakdown Card */}
+        {/* Right: Per-Category Quotes Breakdown Card */}
         <Card className="lg:col-span-7">
           <CardHeader className="flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
@@ -733,7 +830,7 @@ export function ProjectDashboard({
                           </Badge>
                         )}
                         {cat.savingsVsNextOffer !== null && (
-                          <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                          <div className="text-[11px] font-medium text-cyan-800 dark:text-[#22D3EE]">
                             {cat.savingsVsNextOffer >= 0 ? "+" : ""}
                             {formatCurrency(cat.savingsVsNextOffer)}{" "}
                             {t("dashboard.vsSecondOffer")}

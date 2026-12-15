@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  BarChart3,
   CheckCircle2,
   ChevronRight,
   ChevronUp,
@@ -361,6 +362,32 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               />
               {!isCompact && (
                 <span className="truncate">{t("nav.portfolio")}</span>
+              )}
+            </Link>
+            <Link
+              href="/analytics"
+              onClick={() => setMobileOpen(false)}
+              title={t("nav.analytics")}
+              aria-current={pathname === "/analytics" ? "page" : undefined}
+              className={cn(
+                "flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]",
+                pathname === "/analytics"
+                  ? "bg-blue-50 font-semibold text-[#1D4ED8] dark:bg-[#3B82F6]/15 dark:text-[#F8FAFC] dark:ring-1 dark:ring-[#3B82F6]/35"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#1F2937]/70 dark:hover:text-[#F8FAFC]",
+                isCompact && "justify-center px-0"
+              )}
+            >
+              <BarChart3
+                aria-hidden="true"
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  pathname === "/analytics"
+                    ? "text-[#2563EB] dark:text-[#22D3EE]"
+                    : ""
+                )}
+              />
+              {!isCompact && (
+                <span className="truncate">{t("nav.analytics")}</span>
               )}
             </Link>
           </div>
@@ -755,6 +782,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       {tabLabelMap[activeTab ?? "overview"] ?? t("nav.overview")}
                     </span>
                   )}
+                </>
+              )}
+
+              {pathname === "/analytics" && (
+                <>
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {t("nav.analytics")}
+                  </span>
                 </>
               )}
 

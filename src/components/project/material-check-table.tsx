@@ -1,31 +1,62 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Eye,
+  FileDown,
   FileSpreadsheet,
   Filter,
   Info,
   Loader2,
   MoveHorizontal,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
+  Tags,
   Trash2,
   X,
 } from "lucide-react";
 import {
   CheckStatus,
   EvaluatedMaterial,
-  MATERIAL_CATEGORIES,
   MaterialCategory,
   Project,
 } from "@/lib/types";
 import { evaluateMaterials } from "@/lib/calculations";
 import { formatNumber, formatSignedDiff } from "@/lib/format";
+import {
+  CATEGORY_MAX_LENGTH,
+  getDefaultMaterialCategories,
+  loadSavedMaterialCategories,
+  normalizeCategoryName,
+  persistMaterialCategories,
+  resolveProjectCategories,
+  restoreMissingDefaultCategories,
+} from "@/lib/material-categories";
+import {
+  ACTIONS_COLUMN_WIDTH,
+  MATERIAL_COLUMN_CONFIG_MAP,
+  MaterialColumnWidths,
+  ResizableMaterialColumnKey,
+  clampColumnWidth,
+  clearSavedMaterialColumnWidths,
+  getDefaultMaterialColumnWidths,
+  getTotalMaterialTableWidth,
+  hasCustomizedColumnWidths,
+  loadSavedMaterialColumnWidths,
+  persistMaterialColumnWidths,
+} from "@/lib/material-columns";
+import {
+  MaterialPdfExportScope,
+  buildMaterialCheckPdf,
+  triggerMaterialPdfDownload,
+} from "@/lib/material-pdf";
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -58,11 +89,12 @@ interface MaterialCheckTableProps {
 export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     addMaterial,
     updateMaterial,
     removeMaterial,
+    reassignCategoryInProject,
     syncStatus,
     isDemoMode,
   } = useAppStore();
@@ -75,10 +107,40 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
     null
   );
   const [isDeleting, setIsDeleting] = useState(false);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportScope, setExportScope] =
+    useState<MaterialPdfExportScope>("all");
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [savedCategories, setSavedCategories] = useState<MaterialCategory[]>(
+    () => getDefaultMaterialCategories()
+  );
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [newCategoryInput, setNewCategoryInput] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [editingCategory, setEditingCategory] = useState<string | null>(null);
+  const [editingCategoryValue, setEditingCategoryValue] = useState("");
+  const [deletingCategory, setDeletingCategory] = useState<string | null>(null);
+  const [deleteTargetCategory, setDeleteTargetCategory] = useState<string>("");
+  const [isMutatingCategory, setIsMutatingCategory] = useState(false);
+  const [columnWidths, setColumnWidths] = useState<MaterialColumnWidths>(() =>
+    getDefaultMaterialColumnWidths()
+  );
+  const [activeResizeCol, setActiveResizeCol] =
+    useState<ResizableMaterialColumnKey | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error" | "warning";
     text: string;
   } | null>(null);
+
+  // Hydrate locally persisted column widths and categories on client mount
+  useEffect(() => {
+    setColumnWidths(loadSavedMaterialColumnWidths());
+    setSavedCategories(loadSavedMaterialCategories());
+    return () => {
+      resizeCleanupRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (searchParams.get("import") === "1") {
@@ -98,6 +160,30 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
     () => evaluateMaterials(project.materials),
     [project.materials]
   );
+
+  const availableCategories = useMemo(
+    () => resolveProjectCategories(savedCategories, project),
+    [savedCategories, project]
+  );
+
+  const categoryUsageCounts = useMemo(() => {
+    const counts = new Map<string, { materials: number; vendors: number }>();
+    for (const cat of availableCategories) {
+      counts.set(cat, { materials: 0, vendors: 0 });
+    }
+    for (const m of project.materials) {
+      const cur = counts.get(m.category) ?? { materials: 0, vendors: 0 };
+      cur.materials += 1;
+      counts.set(m.category, cur);
+    }
+    for (const v of project.vendors) {
+      if (!v.category) continue;
+      const cur = counts.get(v.category) ?? { materials: 0, vendors: 0 };
+      cur.vendors += 1;
+      counts.set(v.category, cur);
+    }
+    return counts;
+  }, [availableCategories, project.materials, project.vendors]);
 
   const inspectedItem = useMemo(
     () =>
@@ -150,6 +236,186 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
   const hasActiveFilters =
     categoryFilter !== "all" || checkFilter !== "all" || search.trim() !== "";
 
+  const hasCustomWidths = useMemo(
+    () => hasCustomizedColumnWidths(columnWidths),
+    [columnWidths]
+  );
+
+  const totalTableWidth = useMemo(
+    () => getTotalMaterialTableWidth(columnWidths),
+    [columnWidths]
+  );
+
+  const updateColumnWidth = useCallback(
+    (colKey: ResizableMaterialColumnKey, nextWidth: number) => {
+      const clamped = clampColumnWidth(colKey, nextWidth);
+      setColumnWidths((prev) => {
+        if (prev[colKey] === clamped) return prev;
+        const updated = { ...prev, [colKey]: clamped };
+        persistMaterialColumnWidths(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleResetAllColumns = () => {
+    const defaults = getDefaultMaterialColumnWidths();
+    setColumnWidths(defaults);
+    clearSavedMaterialColumnWidths();
+    setFeedback({ tone: "success", text: t("materials.columnsResetSuccess") });
+  };
+
+  const handleStartColumnResize = (
+    colKey: ResizableMaterialColumnKey,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    resizeCleanupRef.current?.();
+
+    const startX = e.clientX;
+    const startWidth = columnWidths[colKey];
+    setActiveResizeCol(colKey);
+
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const delta = moveEvent.clientX - startX;
+      updateColumnWidth(colKey, startWidth + delta);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      setActiveResizeCol(null);
+      resizeCleanupRef.current = null;
+    };
+
+    resizeCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+  };
+
+  const handleResizeKeyDown = (
+    colKey: ResizableMaterialColumnKey,
+    e: React.KeyboardEvent<HTMLDivElement>
+  ) => {
+    const cfg = MATERIAL_COLUMN_CONFIG_MAP[colKey];
+    const step = e.shiftKey ? 40 : 16;
+
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      updateColumnWidth(colKey, columnWidths[colKey] + step);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      updateColumnWidth(colKey, columnWidths[colKey] - step);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      updateColumnWidth(colKey, cfg.minWidth);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      updateColumnWidth(colKey, cfg.maxWidth);
+    } else if (e.key === "Enter" || e.key === "Backspace" || e.key === "0") {
+      e.preventDefault();
+      updateColumnWidth(colKey, cfg.defaultWidth);
+    }
+  };
+
+  const renderResizeHandle = (colKey: ResizableMaterialColumnKey) => {
+    const cfg = MATERIAL_COLUMN_CONFIG_MAP[colKey];
+    const currentWidth = columnWidths[colKey];
+    const isResizing = activeResizeCol === colKey;
+
+    return (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        tabIndex={0}
+        aria-label={`${t("materials.resizeColumnAria")} ${cfg.label} (${currentWidth}px)`}
+        aria-valuemin={cfg.minWidth}
+        aria-valuemax={cfg.maxWidth}
+        aria-valuenow={currentWidth}
+        title={t("materials.resizeColumnHint")}
+        onPointerDown={(e) => handleStartColumnResize(colKey, e)}
+        onDoubleClick={() => updateColumnWidth(colKey, cfg.defaultWidth)}
+        onKeyDown={(e) => handleResizeKeyDown(colKey, e)}
+        className={cn(
+          "group/resize absolute right-0 top-0 z-10 flex h-full w-3 translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none",
+          isResizing && "z-20"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-4 w-0.5 rounded-full transition-all",
+            isResizing
+              ? "h-full w-[2.5px] bg-[#2563EB] dark:bg-[#22D3EE]"
+              : "bg-slate-300/80 group-hover/resize:h-6 group-hover/resize:w-[2px] group-hover/resize:bg-[#2563EB] group-focus-visible/resize:h-full group-focus-visible/resize:w-[2.5px] group-focus-visible/resize:bg-[#2563EB] dark:bg-slate-700 dark:group-hover/resize:bg-[#22D3EE] dark:group-focus-visible/resize:bg-[#22D3EE]"
+          )}
+        />
+      </div>
+    );
+  };
+
+  const openExportDialog = () => {
+    setExportScope(
+      hasActiveFilters && filtered.length > 0 ? "filtered" : "all"
+    );
+    setExportDialogOpen(true);
+  };
+
+  const handleConfirmExportPdf = () => {
+    setIsExportingPdf(true);
+    setFeedback(null);
+    try {
+      const effectiveScope: MaterialPdfExportScope =
+        hasActiveFilters && exportScope === "filtered" ? "filtered" : "all";
+      const itemsToExport =
+        effectiveScope === "filtered" ? filtered : evaluated;
+
+      const result = buildMaterialCheckPdf({
+        project: {
+          name: project.name,
+          revision: project.revision,
+          code: project.code,
+          location: project.location,
+          status: project.status,
+        },
+        items: itemsToExport,
+        totalProjectItemsCount: evaluated.length,
+        scope: effectiveScope,
+        filters: {
+          category: categoryFilter,
+          check: checkFilter,
+          search,
+        },
+        locale,
+        generatedAt: new Date(),
+      });
+
+      triggerMaterialPdfDownload(result);
+      setExportDialogOpen(false);
+      setFeedback({
+        tone: "success",
+        text: `${t("materials.exportSuccessPrefix")} ${result.exportedCount} ${result.exportedCount === 1 ? t("common.item") : t("common.items")} • ${result.pageCount} ${t("materials.exportSuccessPages")}.`,
+      });
+    } catch {
+      setFeedback({ tone: "error", text: t("materials.exportError") });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   const handleQtyChange = (
     itemId: string,
     field: "mbtQty" | "finalQty",
@@ -172,12 +438,185 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
 
   const handleAddMaterial = async () => {
     setFeedback(null);
-    const ok = await addMaterial(project.id);
+    const defaultCategory = availableCategories[0] ?? "Other";
+    const ok = await addMaterial(project.id, { category: defaultCategory });
     if (ok) {
       setFeedback({ tone: "success", text: t("materials.itemAddedSuccess") });
     } else {
       setFeedback({ tone: "error", text: t("nav.syncErrorTip") });
     }
+  };
+
+  const openCategoryManager = () => {
+    setNewCategoryInput("");
+    setCategoryError(null);
+    setEditingCategory(null);
+    setEditingCategoryValue("");
+    setDeletingCategory(null);
+    setDeleteTargetCategory("");
+    setCategoryManagerOpen(true);
+  };
+
+  const handleAddCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCategoryError(null);
+    const normalized = normalizeCategoryName(newCategoryInput);
+    if (!normalized) {
+      setCategoryError(t("materials.categoryErrEmpty"));
+      return;
+    }
+    if (normalized.length > CATEGORY_MAX_LENGTH) {
+      setCategoryError(t("materials.categoryErrTooLong"));
+      return;
+    }
+    if (
+      availableCategories.some(
+        (c) => c.toLowerCase() === normalized.toLowerCase()
+      )
+    ) {
+      setCategoryError(t("materials.categoryErrDuplicate"));
+      return;
+    }
+
+    const nextList = [...availableCategories, normalized];
+    setSavedCategories(nextList);
+    persistMaterialCategories(nextList);
+    setNewCategoryInput("");
+    setFeedback({
+      tone: "success",
+      text: `${t("materials.categoryAddedSuccess")} ${normalized}.`,
+    });
+  };
+
+  const handleStartEditCategory = (cat: string) => {
+    setCategoryError(null);
+    setDeletingCategory(null);
+    setEditingCategory(cat);
+    setEditingCategoryValue(cat);
+  };
+
+  const handleSaveEditCategory = async (oldName: string) => {
+    setCategoryError(null);
+    const normalized = normalizeCategoryName(editingCategoryValue);
+    if (!normalized) {
+      setCategoryError(t("materials.categoryErrEmpty"));
+      return;
+    }
+    if (normalized.length > CATEGORY_MAX_LENGTH) {
+      setCategoryError(t("materials.categoryErrTooLong"));
+      return;
+    }
+    if (normalized === oldName) {
+      setEditingCategory(null);
+      return;
+    }
+    if (
+      availableCategories.some(
+        (c) =>
+          c !== oldName && c.toLowerCase() === normalized.toLowerCase()
+      )
+    ) {
+      setCategoryError(t("materials.categoryErrDuplicate"));
+      return;
+    }
+
+    setIsMutatingCategory(true);
+    try {
+      const nextList = availableCategories.map((c) =>
+        c === oldName ? normalized : c
+      );
+      setSavedCategories(nextList);
+      persistMaterialCategories(nextList);
+
+      const { updatedMaterialsCount } = await reassignCategoryInProject(
+        project.id,
+        oldName,
+        normalized
+      );
+      if (categoryFilter === oldName) {
+        setCategoryFilter(normalized);
+      }
+      setEditingCategory(null);
+      setEditingCategoryValue("");
+      setFeedback({
+        tone: "success",
+        text:
+          updatedMaterialsCount > 0
+            ? `${t("materials.categoryRenamedSuccess")} "${normalized}" (${updatedMaterialsCount} ${t("materials.categoryMovedSuffix")}).`
+            : `${t("materials.categoryRenamedSuccess")} "${normalized}".`,
+      });
+    } finally {
+      setIsMutatingCategory(false);
+    }
+  };
+
+  const handleRequestDeleteCategory = (cat: string) => {
+    setCategoryError(null);
+    setEditingCategory(null);
+    if (availableCategories.length <= 1) {
+      setCategoryError(t("materials.categoryErrLastOne"));
+      return;
+    }
+
+    const usage = categoryUsageCounts.get(cat) ?? { materials: 0, vendors: 0 };
+    const remaining = availableCategories.filter((c) => c !== cat);
+
+    if (usage.materials === 0 && usage.vendors === 0) {
+      setSavedCategories(remaining);
+      persistMaterialCategories(remaining);
+      if (categoryFilter === cat) setCategoryFilter("all");
+      setFeedback({
+        tone: "success",
+        text: `${t("materials.categoryDeletedSuccess")} ${cat}.`,
+      });
+      return;
+    }
+
+    const preferredTarget =
+      remaining.find((c) => c.toLowerCase() === "other") ?? remaining[0];
+    setDeletingCategory(cat);
+    setDeleteTargetCategory(preferredTarget);
+  };
+
+  const handleConfirmDeleteCategory = async () => {
+    if (!deletingCategory || !deleteTargetCategory) return;
+    setIsMutatingCategory(true);
+    setCategoryError(null);
+    try {
+      const { updatedMaterialsCount } = await reassignCategoryInProject(
+        project.id,
+        deletingCategory,
+        deleteTargetCategory
+      );
+      const remaining = availableCategories.filter(
+        (c) => c !== deletingCategory
+      );
+      setSavedCategories(remaining);
+      persistMaterialCategories(remaining);
+      if (categoryFilter === deletingCategory) {
+        setCategoryFilter("all");
+      }
+      const removedName = deletingCategory;
+      setDeletingCategory(null);
+      setDeleteTargetCategory("");
+      setFeedback({
+        tone: "success",
+        text: `${t("materials.categoryDeletedSuccess")} ${removedName} (${updatedMaterialsCount} ${t("materials.categoryMovedSuffix")}).`,
+      });
+    } finally {
+      setIsMutatingCategory(false);
+    }
+  };
+
+  const handleRestoreDefaultCategories = () => {
+    setCategoryError(null);
+    const restored = restoreMissingDefaultCategories(availableCategories);
+    setSavedCategories(restored);
+    persistMaterialCategories(restored);
+    setFeedback({
+      tone: "success",
+      text: t("materials.categoryRestoredSuccess"),
+    });
   };
 
   const handleConfirmDelete = async () => {
@@ -272,12 +711,27 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                 className="h-8 flex-1 rounded-lg border border-slate-300/90 bg-white px-2.5 text-xs font-medium text-slate-800 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 sm:flex-none dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-200 dark:focus-visible:border-[#60A5FA]"
               >
                 <option value="all">{t("materials.allCategories")}</option>
-                {MATERIAL_CATEGORIES.map((cat) => (
+                {availableCategories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>
                 ))}
               </select>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={openCategoryManager}
+                title={t("materials.manageCategoriesTitle")}
+                className="h-8 px-2.5 text-xs"
+              >
+                <Tags
+                  className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#22D3EE]"
+                  aria-hidden="true"
+                />
+                {t("materials.manageCategoriesBtn")}
+              </Button>
 
               <select
                 value={checkFilter}
@@ -321,6 +775,18 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
               </Badge>
             )}
 
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openExportDialog}
+              disabled={evaluated.length === 0}
+            >
+              <FileDown
+                className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#22D3EE]"
+                aria-hidden="true"
+              />
+              {t("materials.exportPdf")}
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -464,12 +930,25 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
           </span>
         </div>
 
-        {filtered.length > 0 && (
-          <span className="inline-flex items-center gap-1.5 text-slate-600 xl:hidden dark:text-[#94A3B8]">
-            <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("state.scrollTableHint")}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {filtered.length > 0 && hasCustomWidths && (
+            <button
+              type="button"
+              onClick={handleResetAllColumns}
+              title={t("materials.resetColumnsTip")}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-[#1F2937] cursor-pointer"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              {t("materials.resetColumnsBtn")}
+            </button>
+          )}
+          {filtered.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-slate-600 xl:hidden dark:text-[#94A3B8]">
+              <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("state.scrollTableHint")}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Inline Full-Text Item Inspector (keeps table visible below) */}
@@ -591,69 +1070,93 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
       ) : (
         <Card className="overflow-hidden">
           <div className="max-h-[calc(100vh-310px)] overflow-auto">
-            <table className="w-full min-w-[1120px] border-collapse text-left text-xs">
+            <table
+              className="table-fixed border-collapse text-left text-xs"
+              style={{ width: `${totalTableWidth}px`, minWidth: "100%" }}
+            >
+              <colgroup>
+                <col style={{ width: `${columnWidths.material}px` }} />
+                <col style={{ width: `${columnWidths.category}px` }} />
+                <col style={{ width: `${columnWidths.finish}px` }} />
+                <col style={{ width: `${columnWidths.unit}px` }} />
+                <col style={{ width: `${columnWidths.mbtQty}px` }} />
+                <col style={{ width: `${columnWidths.finalQty}px` }} />
+                <col style={{ width: `${columnWidths.difference}px` }} />
+                <col style={{ width: `${columnWidths.check}px` }} />
+                <col style={{ width: `${columnWidths.quoteItem}px` }} />
+                <col style={{ width: `${ACTIONS_COLUMN_WIDTH}px` }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-[#0D1321]">
                 <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:text-[#94A3B8]">
                   <th
                     scope="col"
-                    className="sticky left-0 top-0 z-30 min-w-[185px] border-r border-slate-200 bg-slate-50 px-3 py-2.5 sm:min-w-[225px] dark:border-[#1F2937] dark:bg-[#0D1321]"
+                    className="relative top-0 z-30 border-r border-slate-200 bg-slate-50 px-3 py-2.5 sm:sticky sm:left-0 dark:border-[#1F2937] dark:bg-[#0D1321]"
                   >
-                    Material
+                    <span className="block truncate pr-2">Material</span>
+                    {renderResizeHandle("material")}
                   </th>
                   <th
                     scope="col"
-                    className="min-w-[128px] bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
                   >
-                    Category
+                    <span className="block truncate pr-2">Category</span>
+                    {renderResizeHandle("category")}
                   </th>
                   <th
                     scope="col"
-                    className="min-w-[120px] bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
                   >
-                    Finish
+                    <span className="block truncate pr-2">Finish</span>
+                    {renderResizeHandle("finish")}
                   </th>
                   <th
                     scope="col"
-                    className="min-w-[82px] bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
                   >
-                    Unit
+                    <span className="block truncate pr-2">Unit</span>
+                    {renderResizeHandle("unit")}
                   </th>
                   <th
                     scope="col"
                     title={t("materials.mbtHeaderTip")}
-                    className="min-w-[104px] bg-slate-50 px-2.5 py-2.5 text-right dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 text-right dark:bg-[#0D1321]"
                   >
-                    MBT Qty
+                    <span className="block truncate pr-1">MBT Qty</span>
+                    {renderResizeHandle("mbtQty")}
                   </th>
                   <th
                     scope="col"
                     title={t("materials.finalHeaderTip")}
-                    className="min-w-[116px] bg-amber-50 px-2.5 py-2.5 text-right text-amber-900 dark:bg-[#1E1A0F] dark:text-amber-300"
+                    className="relative bg-amber-50 px-2.5 py-2.5 text-right text-amber-900 dark:bg-[#1E1A0F] dark:text-amber-300"
                   >
-                    Final Qty ★
+                    <span className="block truncate pr-1">Final Qty ★</span>
+                    {renderResizeHandle("finalQty")}
                   </th>
                   <th
                     scope="col"
                     title={t("materials.diffHeaderTip")}
-                    className="min-w-[110px] bg-slate-50 px-2.5 py-2.5 text-right dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 text-right dark:bg-[#0D1321]"
                   >
-                    Difference
+                    <span className="block truncate pr-1">Difference</span>
+                    {renderResizeHandle("difference")}
                   </th>
                   <th
                     scope="col"
-                    className="min-w-[124px] bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
                   >
-                    Check
+                    <span className="block truncate pr-2">Check</span>
+                    {renderResizeHandle("check")}
                   </th>
                   <th
                     scope="col"
-                    className="min-w-[165px] bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
+                    className="relative bg-slate-50 px-2.5 py-2.5 dark:bg-[#0D1321]"
                   >
-                    Quote Item
+                    <span className="block truncate pr-2">Quote Item</span>
+                    {renderResizeHandle("quoteItem")}
                   </th>
                   <th
                     scope="col"
-                    className="min-w-[76px] bg-slate-50 px-2 py-2.5 text-center dark:bg-[#0D1321]"
+                    className="bg-slate-50 px-2 py-2.5 text-center dark:bg-[#0D1321]"
                   >
                     <span className="sr-only">{t("portfolio.colAction")}</span>
                   </th>
@@ -677,7 +1180,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                     >
                       <td
                         className={cn(
-                          "sticky left-0 z-10 border-r border-slate-200 px-2 py-1.5 dark:border-[#1F2937]",
+                          "border-r border-slate-200 px-2 py-1.5 sm:sticky sm:left-0 sm:z-10 dark:border-[#1F2937]",
                           isInspected
                             ? "bg-blue-50 dark:bg-[#142038]"
                             : "bg-white group-hover:bg-slate-50 dark:bg-[#111827] dark:group-hover:bg-[#182234]"
@@ -709,7 +1212,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                           }
                           className="h-8 w-full rounded border border-transparent bg-transparent px-1.5 text-xs font-medium text-slate-800 hover:border-slate-300 focus-visible:border-[#2563EB] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:text-slate-200 dark:hover:border-slate-700 dark:focus-visible:border-[#60A5FA] dark:focus-visible:bg-[#090D16]"
                         >
-                          {MATERIAL_CATEGORIES.map((cat) => (
+                          {availableCategories.map((cat) => (
                             <option
                               key={cat}
                               value={cat}
@@ -847,7 +1350,7 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
                               setInspectedItemId(isInspected ? null : item.id)
                             }
                             title={item.quoteItem}
-                            className="block max-w-[180px] truncate rounded text-left text-xs font-medium text-slate-700 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-slate-300 dark:hover:text-[#22D3EE] cursor-pointer"
+                            className="block w-full truncate rounded text-left text-xs font-medium text-slate-700 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:text-slate-300 dark:hover:text-[#22D3EE] cursor-pointer"
                           >
                             {item.quoteItem}
                           </button>
@@ -897,6 +1400,414 @@ export function MaterialCheckTable({ project }: MaterialCheckTableProps) {
           </div>
         </Card>
       )}
+
+      {/* Category Manager Dialog (Add, Rename, Delete with Reassignment) */}
+      <Dialog
+        open={categoryManagerOpen}
+        onClose={() => !isMutatingCategory && setCategoryManagerOpen(false)}
+        title={t("materials.manageCategoriesTitle")}
+        description={t("materials.manageCategoriesDesc")}
+        maxWidthClassName="max-w-lg"
+      >
+        <div className="space-y-4">
+          {categoryError && (
+            <InlineBanner
+              tone="warning"
+              onDismiss={() => setCategoryError(null)}
+              dismissLabel={t("common.dismiss")}
+            >
+              {categoryError}
+            </InlineBanner>
+          )}
+
+          {/* Add New Category Form */}
+          <form onSubmit={handleAddCategory} className="space-y-1.5">
+            <label
+              htmlFor="material-new-category-input"
+              className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]"
+            >
+              {t("materials.addCategoryLabel")}
+            </label>
+            <div className="flex items-center gap-2">
+              <Input
+                id="material-new-category-input"
+                value={newCategoryInput}
+                maxLength={CATEGORY_MAX_LENGTH}
+                onChange={(e) => {
+                  setNewCategoryInput(e.target.value);
+                  if (categoryError) setCategoryError(null);
+                }}
+                placeholder={t("materials.addCategoryPlaceholder")}
+                className="h-9 flex-1 text-xs"
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                disabled={isMutatingCategory || !newCategoryInput.trim()}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("materials.addCategoryBtn")}
+              </Button>
+            </div>
+          </form>
+
+          {/* Editable Categories List */}
+          <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 dark:divide-[#1F2937] dark:border-[#1F2937]">
+            {availableCategories.map((cat) => {
+              const usage = categoryUsageCounts.get(cat) ?? {
+                materials: 0,
+                vendors: 0,
+              };
+              const isEditing = editingCategory === cat;
+              const isDeletingThis = deletingCategory === cat;
+              const remainingTargets = availableCategories.filter(
+                (c) => c !== cat
+              );
+
+              return (
+                <div key={cat} className="space-y-2 px-3 py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    {isEditing ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <Input
+                          value={editingCategoryValue}
+                          maxLength={CATEGORY_MAX_LENGTH}
+                          autoFocus
+                          aria-label={`${t("materials.categoryEditBtn")}: ${cat}`}
+                          onChange={(e) => {
+                            setEditingCategoryValue(e.target.value);
+                            if (categoryError) setCategoryError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void handleSaveEditCategory(cat);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setEditingCategory(null);
+                            }
+                          }}
+                          className="h-8 flex-1 text-xs"
+                        />
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="icon"
+                          disabled={isMutatingCategory}
+                          aria-label={t("common.save")}
+                          onClick={() => void handleSaveEditCategory(cat)}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={isMutatingCategory}
+                          aria-label={t("common.cancel")}
+                          onClick={() => setEditingCategory(null)}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                            {cat}
+                          </span>
+                          <Badge
+                            variant={usage.materials > 0 ? "cobalt" : "default"}
+                            className="shrink-0 text-[10px] tabular-nums"
+                          >
+                            {usage.materials > 0
+                              ? `${usage.materials} ${t("materials.categoryItemsUsed")}`
+                              : t("materials.categoryUnused")}
+                          </Badge>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={isMutatingCategory}
+                            title={t("materials.categoryEditBtn")}
+                            aria-label={`${t("materials.categoryEditBtn")}: ${cat}`}
+                            onClick={() => handleStartEditCategory(cat)}
+                            className="h-7 w-7 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            disabled={
+                              isMutatingCategory ||
+                              availableCategories.length <= 1
+                            }
+                            title={t("materials.categoryDeleteBtn")}
+                            aria-label={`${t("materials.categoryDeleteBtn")}: ${cat}`}
+                            onClick={() => handleRequestDeleteCategory(cat)}
+                            className="h-7 w-7 text-slate-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Inline Reassignment Confirmation when deleting a category in use */}
+                  {isDeletingThis && remainingTargets.length > 0 && (
+                    <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 dark:border-amber-500/35 dark:bg-amber-500/10">
+                      <p className="text-[11px] leading-relaxed text-amber-900 dark:text-amber-200">
+                        {t("materials.categoryInUsePrompt")}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label
+                          htmlFor={`reassign-cat-${cat}`}
+                          className="sr-only"
+                        >
+                          {t("materials.categoryMoveTargetLabel")}
+                        </label>
+                        <select
+                          id={`reassign-cat-${cat}`}
+                          value={deleteTargetCategory}
+                          onChange={(e) =>
+                            setDeleteTargetCategory(e.target.value)
+                          }
+                          className="h-8 flex-1 rounded-md border border-amber-300 bg-white px-2 text-xs font-medium text-slate-900 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-amber-500/40 dark:bg-[#090D16] dark:text-[#F8FAFC]"
+                        >
+                          {remainingTargets.map((target) => (
+                            <option key={target} value={target}>
+                              {target}
+                            </option>
+                          ))}
+                        </select>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isMutatingCategory}
+                          onClick={() => setDeletingCategory(null)}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="sm"
+                          disabled={isMutatingCategory}
+                          onClick={() => void handleConfirmDeleteCategory()}
+                        >
+                          {t("materials.categoryConfirmDeleteBtn")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-[#1F2937]">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isMutatingCategory}
+              onClick={handleRestoreDefaultCategories}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("materials.categoryRestoreDefaultsBtn")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={isMutatingCategory}
+              onClick={() => setCategoryManagerOpen(false)}
+            >
+              {t("common.done")}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+
+      {/* Export PDF Dialog with Explicit Scope Selection */}
+      <Dialog
+        open={exportDialogOpen}
+        onClose={() => !isExportingPdf && setExportDialogOpen(false)}
+        title={t("materials.exportPdfDialogTitle")}
+        description={t("materials.exportPdfDialogDesc")}
+        maxWidthClassName="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs dark:border-slate-800 dark:bg-[#090D16]">
+            <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              {project.name}
+            </span>
+            <Badge variant="default" className="font-mono text-[10px]">
+              {project.revision}
+            </Badge>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+              {t("materials.exportScopeLabel")}
+            </legend>
+
+            {hasActiveFilters ? (
+              <div className="space-y-2">
+                <label
+                  className={cn(
+                    "flex items-start gap-2.5 rounded-lg border p-3 text-xs transition-colors",
+                    filtered.length === 0
+                      ? "cursor-not-allowed border-slate-200/70 bg-slate-50/50 opacity-60 dark:border-slate-800 dark:bg-[#090D16]/40"
+                      : exportScope === "filtered"
+                        ? "cursor-pointer border-[#2563EB] bg-blue-50/50 dark:border-[#3B82F6] dark:bg-[#3B82F6]/15"
+                        : "cursor-pointer border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-[#090D16] dark:hover:border-slate-700"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="material-pdf-scope"
+                    value="filtered"
+                    checked={exportScope === "filtered"}
+                    disabled={filtered.length === 0}
+                    onChange={() => setExportScope("filtered")}
+                    className="mt-0.5 accent-[#2563EB]"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                        {t("materials.exportScopeFilteredTitle")}
+                      </span>
+                      <Badge variant="cobalt" className="tabular-nums">
+                        {filtered.length} {t("common.of")} {evaluated.length}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                      {filtered.length === 0
+                        ? t("materials.exportScopeFilteredEmpty")
+                        : t("materials.exportScopeFilteredDesc")}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                      {categoryFilter !== "all" && (
+                        <Badge variant="default" className="text-[10px]">
+                          {categoryFilter}
+                        </Badge>
+                      )}
+                      {checkFilter !== "all" && (
+                        <Badge variant="default" className="text-[10px]">
+                          {checkFilter}
+                        </Badge>
+                      )}
+                      {search.trim() && (
+                        <Badge variant="default" className="text-[10px]">
+                          &ldquo;{search.trim()}&rdquo;
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </label>
+
+                <label
+                  className={cn(
+                    "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition-colors",
+                    exportScope === "all"
+                      ? "border-[#2563EB] bg-blue-50/50 dark:border-[#3B82F6] dark:bg-[#3B82F6]/15"
+                      : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-[#090D16] dark:hover:border-slate-700"
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="material-pdf-scope"
+                    value="all"
+                    checked={exportScope === "all"}
+                    onChange={() => setExportScope("all")}
+                    className="mt-0.5 accent-[#2563EB]"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                        {t("materials.exportScopeAllTitle")}
+                      </span>
+                      <Badge variant="default" className="tabular-nums">
+                        {evaluated.length}{" "}
+                        {evaluated.length === 1
+                          ? t("common.item")
+                          : t("common.items")}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                      {t("materials.exportScopeAllDesc")}
+                    </p>
+                  </div>
+                </label>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-3 text-xs dark:border-blue-500/35 dark:bg-blue-500/10">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {t("materials.exportScopeAllTitle")}
+                  </span>
+                  <Badge variant="cobalt" className="tabular-nums">
+                    {evaluated.length}{" "}
+                    {evaluated.length === 1
+                      ? t("common.item")
+                      : t("common.items")}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                  {t("materials.exportScopeAllDesc")}
+                </p>
+              </div>
+            )}
+          </fieldset>
+
+          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-[#94A3B8]">
+            {t("materials.exportIncludesNote")}
+          </p>
+
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setExportDialogOpen(false)}
+              disabled={isExportingPdf}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleConfirmExportPdf}
+              disabled={
+                isExportingPdf ||
+                evaluated.length === 0 ||
+                (hasActiveFilters &&
+                  exportScope === "filtered" &&
+                  filtered.length === 0)
+              }
+            >
+              {isExportingPdf ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isExportingPdf
+                ? t("materials.exportingBtn")
+                : t("materials.exportConfirmBtn")}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       {/* Confirmation Dialog before deleting a Material Item */}
       <Dialog

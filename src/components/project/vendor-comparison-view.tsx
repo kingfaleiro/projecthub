@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -10,6 +10,7 @@ import {
   CircleDashed,
   Clock,
   DownloadCloud,
+  FileDown,
   Info,
   Layers,
   ListChecks,
@@ -34,6 +35,40 @@ import {
   VendorSummary,
 } from "@/lib/types";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import {
+  VENDOR_MATRIX_FIXED_BOUNDS,
+  VENDOR_SUBCOL_BOUNDS,
+  VENDOR_SUMMARY_ACTION_WIDTH,
+  VENDOR_SUMMARY_COLUMN_BOUNDS,
+  VendorMatrixColumnWidths,
+  VendorMatrixFixedKey,
+  VendorSummaryColumnKey,
+  VendorSummaryColumnWidths,
+  clampMatrixFixedWidth,
+  clampVendorSubColumnWidth,
+  clampVendorSummaryWidth,
+  clearVendorMatrixWidths,
+  clearVendorSummaryWidths,
+  getDefaultVendorMatrixWidths,
+  getDefaultVendorSubColumnWidths,
+  getDefaultVendorSummaryWidths,
+  getTotalVendorMatrixWidth,
+  getTotalVendorSummaryWidth,
+  getVendorSubWidths,
+  hasCustomVendorMatrixWidths,
+  hasCustomVendorSummaryWidths,
+  loadVendorMatrixWidths,
+  loadVendorSummaryWidths,
+  persistVendorMatrixWidths,
+  persistVendorSummaryWidths,
+  resizeVendorGroupWidths,
+} from "@/lib/vendor-columns";
+import {
+  VendorPdfScope,
+  buildCategoryVendorPdf,
+  buildConsolidatedVendorPdf,
+  triggerVendorPdfDownload,
+} from "@/lib/vendor-pdf";
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -61,7 +96,7 @@ export function VendorComparisonView({
   analytics,
   initialCategory,
 }: VendorComparisonViewProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const {
     addVendor,
     updateVendor,
@@ -77,10 +112,28 @@ export function VendorComparisonView({
     initialCategory ?? "summary"
   );
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<VendorPdfScope>("summary");
+  const [exportCategory, setExportCategory] = useState<MaterialCategory | "">(
+    ""
+  );
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [summaryColWidths, setSummaryColWidths] =
+    useState<VendorSummaryColumnWidths>(() => getDefaultVendorSummaryWidths());
+  const [activeSummaryResizeCol, setActiveSummaryResizeCol] =
+    useState<VendorSummaryColumnKey | null>(null);
+  const summaryResizeCleanupRef = useRef<(() => void) | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "success" | "error" | "warning";
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    setSummaryColWidths(loadVendorSummaryWidths());
+    return () => {
+      summaryResizeCleanupRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (initialCategory) {
@@ -168,6 +221,210 @@ export function VendorComparisonView({
           )
         )
       : 0;
+
+  const hasCustomSummaryWidths = useMemo(
+    () => hasCustomVendorSummaryWidths(summaryColWidths),
+    [summaryColWidths]
+  );
+
+  const totalSummaryTableWidth = useMemo(
+    () => getTotalVendorSummaryWidth(summaryColWidths),
+    [summaryColWidths]
+  );
+
+  const updateSummaryColWidth = useCallback(
+    (key: VendorSummaryColumnKey, nextWidth: number) => {
+      const clamped = clampVendorSummaryWidth(key, nextWidth);
+      setSummaryColWidths((prev) => {
+        if (prev[key] === clamped) return prev;
+        const updated = { ...prev, [key]: clamped };
+        persistVendorSummaryWidths(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleResetSummaryCols = () => {
+    setSummaryColWidths(getDefaultVendorSummaryWidths());
+    clearVendorSummaryWidths();
+    setFeedback({ tone: "success", text: t("vendors.resetColumnsSuccess") });
+  };
+
+  const handleStartSummaryResize = (
+    key: VendorSummaryColumnKey,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    summaryResizeCleanupRef.current?.();
+    const startX = e.clientX;
+    const startWidth = summaryColWidths[key];
+    setActiveSummaryResizeCol(key);
+
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (me: PointerEvent) => {
+      updateSummaryColWidth(key, startWidth + (me.clientX - startX));
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      setActiveSummaryResizeCol(null);
+      summaryResizeCleanupRef.current = null;
+    };
+
+    summaryResizeCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+  };
+
+  const handleSummaryResizeKeyDown = (
+    key: VendorSummaryColumnKey,
+    e: React.KeyboardEvent<HTMLDivElement>
+  ) => {
+    const bounds = VENDOR_SUMMARY_COLUMN_BOUNDS[key];
+    const step = e.shiftKey ? 40 : 16;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      updateSummaryColWidth(key, summaryColWidths[key] + step);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      updateSummaryColWidth(key, summaryColWidths[key] - step);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      updateSummaryColWidth(key, bounds.minWidth);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      updateSummaryColWidth(key, bounds.maxWidth);
+    } else if (e.key === "Enter" || e.key === "Backspace" || e.key === "0") {
+      e.preventDefault();
+      updateSummaryColWidth(key, bounds.defaultWidth);
+    }
+  };
+
+  const renderSummaryResizeHandle = (
+    key: VendorSummaryColumnKey,
+    label: string
+  ) => {
+    const bounds = VENDOR_SUMMARY_COLUMN_BOUNDS[key];
+    const cur = summaryColWidths[key];
+    const isResizing = activeSummaryResizeCol === key;
+    return (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        tabIndex={0}
+        aria-label={`${t("materials.resizeColumnAria")} ${label} (${cur}px)`}
+        aria-valuemin={bounds.minWidth}
+        aria-valuemax={bounds.maxWidth}
+        aria-valuenow={cur}
+        title={t("materials.resizeColumnHint")}
+        onPointerDown={(e) => handleStartSummaryResize(key, e)}
+        onDoubleClick={() => updateSummaryColWidth(key, bounds.defaultWidth)}
+        onKeyDown={(e) => handleSummaryResizeKeyDown(key, e)}
+        className={cn(
+          "group/resize absolute right-0 top-0 z-10 flex h-full w-3 translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none",
+          isResizing && "z-20"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-4 w-0.5 rounded-full transition-all",
+            isResizing
+              ? "h-full w-[2.5px] bg-[#2563EB] dark:bg-[#22D3EE]"
+              : "bg-slate-300/80 group-hover/resize:h-6 group-hover/resize:w-[2px] group-hover/resize:bg-[#2563EB] group-focus-visible/resize:h-full group-focus-visible/resize:w-[2.5px] group-focus-visible/resize:bg-[#2563EB] dark:bg-slate-700 dark:group-hover/resize:bg-[#22D3EE] dark:group-focus-visible/resize:bg-[#22D3EE]"
+          )}
+        />
+      </div>
+    );
+  };
+
+  const openExportPdfDialog = (preferredScope?: VendorPdfScope) => {
+    const defaultCat =
+      effectiveTab !== "summary"
+        ? effectiveTab
+        : analytics.categoryAnalytics[0]?.category ?? "";
+    const resolvedScope: VendorPdfScope =
+      preferredScope ??
+      (effectiveTab !== "summary" ? "category" : "summary");
+    setExportScope(
+      resolvedScope === "category" && !defaultCat ? "summary" : resolvedScope
+    );
+    setExportCategory(defaultCat);
+    setExportDialogOpen(true);
+  };
+
+  const handleConfirmExportPdf = () => {
+    setIsExportingPdf(true);
+    setFeedback(null);
+    try {
+      const projectMeta = {
+        name: project.name,
+        revision: project.revision,
+        code: project.code,
+        location: project.location,
+        status: project.status,
+      };
+
+      if (exportScope === "category") {
+        const targetCategoryData =
+          analytics.categoryAnalytics.find(
+            (c) => c.category === exportCategory
+          ) ?? activeCategoryData;
+
+        if (!targetCategoryData) {
+          setFeedback({ tone: "error", text: t("vendors.exportError") });
+          return;
+        }
+
+        const result = buildCategoryVendorPdf({
+          project: projectMeta,
+          categoryData: targetCategoryData,
+          locale,
+          generatedAt: new Date(),
+        });
+        triggerVendorPdfDownload(result);
+        setExportDialogOpen(false);
+        const bandNote =
+          result.vendorBandCount > 1
+            ? ` • ${result.vendorBandCount} ${t("vendors.exportBandsSuffix")}`
+            : "";
+        setFeedback({
+          tone: "success",
+          text: `${t("vendors.exportSuccessPrefix")} ${targetCategoryData.category} (${result.pageCount} ${t("materials.exportSuccessPages")}${bandNote}).`,
+        });
+      } else {
+        const result = buildConsolidatedVendorPdf({
+          project: projectMeta,
+          analytics,
+          locale,
+          generatedAt: new Date(),
+        });
+        triggerVendorPdfDownload(result);
+        setExportDialogOpen(false);
+        setFeedback({
+          tone: "success",
+          text: `${t("vendors.exportSuccessPrefix")} ${t("vendors.summaryTab")} (${result.pageCount} ${t("materials.exportSuccessPages")}).`,
+        });
+      }
+    } catch {
+      setFeedback({ tone: "error", text: t("vendors.exportError") });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -565,12 +822,41 @@ export function VendorComparisonView({
                   {t("vendors.categoryBreakdownDesc")}
                 </p>
               </div>
-              {analytics.categoryAnalytics.length > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 xl:hidden dark:text-[#94A3B8]">
-                  <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("state.scrollTableHint")}
-                </span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {analytics.categoryAnalytics.length > 0 &&
+                  hasCustomSummaryWidths && (
+                    <button
+                      type="button"
+                      onClick={handleResetSummaryCols}
+                      title={t("materials.resetColumnsTip")}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-[#1F2937] cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                      {t("vendors.resetColumnsBtn")}
+                    </button>
+                  )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openExportPdfDialog("summary")}
+                >
+                  <FileDown
+                    className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#22D3EE]"
+                    aria-hidden="true"
+                  />
+                  {t("vendors.exportPdfBtn")}
+                </Button>
+                {analytics.categoryAnalytics.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 xl:hidden dark:text-[#94A3B8]">
+                    <MoveHorizontal
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    />
+                    {t("state.scrollTableHint")}
+                  </span>
+                )}
+              </div>
             </div>
 
             {analytics.categoryAnalytics.length === 0 ? (
@@ -584,39 +870,127 @@ export function VendorComparisonView({
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[940px] border-collapse text-left text-xs">
+                <table
+                  className="table-fixed border-collapse text-left text-xs"
+                  style={{
+                    width: `${totalSummaryTableWidth}px`,
+                    minWidth: "100%",
+                  }}
+                >
+                  <colgroup>
+                    <col style={{ width: `${summaryColWidths.category}px` }} />
+                    <col
+                      style={{ width: `${summaryColWidths.itemsQuoted}px` }}
+                    />
+                    <col
+                      style={{ width: `${summaryColWidths.vendorsStatus}px` }}
+                    />
+                    <col
+                      style={{ width: `${summaryColWidths.chosenVendor}px` }}
+                    />
+                    <col style={{ width: `${summaryColWidths.materials}px` }} />
+                    <col style={{ width: `${summaryColWidths.freight}px` }} />
+                    <col
+                      style={{ width: `${summaryColWidths.categoryTotal}px` }}
+                    />
+                    <col style={{ width: `${summaryColWidths.savings}px` }} />
+                    <col style={{ width: `${VENDOR_SUMMARY_ACTION_WIDTH}px` }} />
+                  </colgroup>
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]">
                       <th
                         scope="col"
-                        className="sticky left-0 z-10 min-w-[145px] bg-slate-50 px-4 py-2.5 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.06)] sm:min-w-[180px] dark:bg-[#0D1321]"
+                        className="relative bg-slate-50 px-4 py-2.5 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.06)] sm:sticky sm:left-0 sm:z-10 dark:bg-[#0D1321]"
                       >
-                        {t("vendors.colCategory")}
+                        <span className="block truncate pr-2">
+                          {t("vendors.colCategory")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "category",
+                          t("vendors.colCategory")
+                        )}
                       </th>
                       <th
                         scope="col"
                         title={`${t("vendors.itemsSelectedLabel")} ${t("vendors.pickerEligible")}`}
-                        className="px-3 py-2.5 text-center"
+                        className="relative px-3 py-2.5 text-center"
                       >
-                        {t("vendors.colItemsQuoted")}
+                        <span className="block truncate">
+                          {t("vendors.colItemsQuoted")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "itemsQuoted",
+                          t("vendors.colItemsQuoted")
+                        )}
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-center">
-                        {t("vendors.colVendorsStatus")}
+                      <th
+                        scope="col"
+                        className="relative px-3 py-2.5 text-center"
+                      >
+                        <span className="block truncate">
+                          {t("vendors.colVendorsStatus")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "vendorsStatus",
+                          t("vendors.colVendorsStatus")
+                        )}
                       </th>
-                      <th scope="col" className="px-3 py-2.5">
-                        {t("vendors.colChosenVendor")}
+                      <th scope="col" className="relative px-3 py-2.5">
+                        <span className="block truncate pr-2">
+                          {t("vendors.colChosenVendor")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "chosenVendor",
+                          t("vendors.colChosenVendor")
+                        )}
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-right">
-                        {t("vendors.colMaterials")}
+                      <th
+                        scope="col"
+                        className="relative px-3 py-2.5 text-right"
+                      >
+                        <span className="block truncate pr-1">
+                          {t("vendors.colMaterials")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "materials",
+                          t("vendors.colMaterials")
+                        )}
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-right">
-                        {t("vendors.colFreight")}
+                      <th
+                        scope="col"
+                        className="relative px-3 py-2.5 text-right"
+                      >
+                        <span className="block truncate pr-1">
+                          {t("vendors.colFreight")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "freight",
+                          t("vendors.colFreight")
+                        )}
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-right">
-                        {t("vendors.colCategoryTotal")}
+                      <th
+                        scope="col"
+                        className="relative px-3 py-2.5 text-right"
+                      >
+                        <span className="block truncate pr-1">
+                          {t("vendors.colCategoryTotal")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "categoryTotal",
+                          t("vendors.colCategoryTotal")
+                        )}
                       </th>
-                      <th scope="col" className="px-3 py-2.5 text-right">
-                        {t("vendors.colSavings")}
+                      <th
+                        scope="col"
+                        className="relative px-3 py-2.5 text-right"
+                      >
+                        <span className="block truncate pr-1">
+                          {t("vendors.colSavings")}
+                        </span>
+                        {renderSummaryResizeHandle(
+                          "savings",
+                          t("vendors.colSavings")
+                        )}
                       </th>
                       <th scope="col" className="px-4 py-2.5 text-right">
                         {t("portfolio.colAction")}
@@ -635,7 +1009,7 @@ export function VendorComparisonView({
                           key={cat.category}
                           className="group bg-white transition-colors hover:bg-slate-50/90 dark:bg-[#111827] dark:hover:bg-[#182234]"
                         >
-                          <td className="sticky left-0 z-10 bg-white px-4 py-3 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.05)] group-hover:bg-slate-50 dark:bg-[#111827] dark:group-hover:bg-[#182234]">
+                          <td className="bg-white px-4 py-3 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.05)] group-hover:bg-slate-50 sm:sticky sm:left-0 sm:z-10 dark:bg-[#111827] dark:group-hover:bg-[#182234]">
                             <button
                               type="button"
                               onClick={() => setActiveTab(cat.category)}
@@ -895,11 +1269,169 @@ export function VendorComparisonView({
               vendorId
             )
           }
+          onOpenExportPdf={() => openExportPdfDialog("category")}
+          onInfoFeedback={(msg) => setFeedback({ tone: "success", text: msg })}
           onValidationError={(msg) =>
             setFeedback(msg ? { tone: "warning", text: msg } : null)
           }
         />
       )}
+
+      {/* Export Vendor Comparison PDF Dialog */}
+      <Dialog
+        open={exportDialogOpen}
+        onClose={() => !isExportingPdf && setExportDialogOpen(false)}
+        title={t("vendors.exportPdfTitle")}
+        description={t("vendors.exportPdfDesc")}
+        maxWidthClassName="max-w-md"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-2 text-xs dark:border-slate-800 dark:bg-[#090D16]">
+            <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+              {project.name}
+            </span>
+            <Badge variant="default" className="font-mono text-[10px]">
+              {project.revision}
+            </Badge>
+          </div>
+
+          <fieldset className="space-y-2">
+            <legend className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
+              {t("vendors.exportScopeLabel")}
+            </legend>
+
+            {analytics.categoryAnalytics.length > 0 && (
+              <label
+                className={cn(
+                  "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition-colors",
+                  exportScope === "category"
+                    ? "border-[#2563EB] bg-blue-50/50 dark:border-[#3B82F6] dark:bg-[#3B82F6]/15"
+                    : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-[#090D16] dark:hover:border-slate-700"
+                )}
+              >
+                <input
+                  type="radio"
+                  name="vendor-pdf-scope"
+                  value="category"
+                  checked={exportScope === "category"}
+                  onChange={() => setExportScope("category")}
+                  className="mt-0.5 accent-[#2563EB]"
+                />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                      {t("vendors.exportScopeCategoryTitle")}
+                    </span>
+                    {exportCategory && (
+                      <Badge variant="cobalt" className="text-[10px]">
+                        {exportCategory}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                    {t("vendors.exportScopeCategoryDesc")}
+                  </p>
+                  {exportScope === "category" && (
+                    <div className="pt-1">
+                      <label
+                        htmlFor="vendor-pdf-category-select"
+                        className="sr-only"
+                      >
+                        {t("vendors.exportSelectCategoryLabel")}
+                      </label>
+                      <select
+                        id="vendor-pdf-category-select"
+                        value={exportCategory}
+                        onChange={(e) =>
+                          setExportCategory(e.target.value as MaterialCategory)
+                        }
+                        className="h-8 w-full rounded-md border border-slate-300/90 bg-white px-2 text-xs font-medium text-slate-800 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-slate-700 dark:bg-[#111827] dark:text-[#F8FAFC]"
+                      >
+                        {analytics.categoryAnalytics.map((cat) => (
+                          <option key={cat.category} value={cat.category}>
+                            {cat.category} ({cat.selectedItems.length}{" "}
+                            {t("common.items")} • {cat.vendors.length}{" "}
+                            {t("vendors.colVendorsStatus").toLowerCase()})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+              </label>
+            )}
+
+            <label
+              className={cn(
+                "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs transition-colors",
+                exportScope === "summary"
+                  ? "border-[#2563EB] bg-blue-50/50 dark:border-[#3B82F6] dark:bg-[#3B82F6]/15"
+                  : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-[#090D16] dark:hover:border-slate-700"
+              )}
+            >
+              <input
+                type="radio"
+                name="vendor-pdf-scope"
+                value="summary"
+                checked={exportScope === "summary"}
+                onChange={() => setExportScope("summary")}
+                className="mt-0.5 accent-[#2563EB]"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {t("vendors.exportScopeSummaryTitle")}
+                  </span>
+                  <Badge variant="default" className="tabular-nums text-[10px]">
+                    {analytics.quotedCategoriesCount}/
+                    {analytics.activeCategoriesCount}{" "}
+                    {t("vendors.categoriesWord")}
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-[#94A3B8]">
+                  {t("vendors.exportScopeSummaryDesc")}
+                </p>
+              </div>
+            </label>
+          </fieldset>
+
+          <p className="text-[11px] leading-relaxed text-slate-600 dark:text-[#94A3B8]">
+            {t("vendors.exportIncludesNote")}
+          </p>
+
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setExportDialogOpen(false)}
+              disabled={isExportingPdf}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleConfirmExportPdf}
+              disabled={
+                isExportingPdf ||
+                (exportScope === "category" && !exportCategory)
+              }
+            >
+              {isExportingPdf ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isExportingPdf
+                ? t("materials.exportingBtn")
+                : t("materials.exportConfirmBtn")}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }
@@ -927,6 +1459,8 @@ interface CategoryComparisonSectionProps {
   ) => void;
   onRemoveVendor: (vendorId: string) => Promise<boolean>;
   onSelectChosenVendor: (vendorId: string | null) => void;
+  onOpenExportPdf: () => void;
+  onInfoFeedback: (msg: string) => void;
   onValidationError: (msg: string | null) => void;
 }
 
@@ -945,6 +1479,8 @@ function CategoryComparisonSection({
   onUpdateVendorPrice,
   onRemoveVendor,
   onSelectChosenVendor,
+  onOpenExportPdf,
+  onInfoFeedback,
   onValidationError,
 }: CategoryComparisonSectionProps) {
   const { t } = useI18n();
@@ -952,6 +1488,380 @@ function CategoryComparisonSection({
     null
   );
   const [isDeletingVendor, setIsDeletingVendor] = useState(false);
+  const [matrixWidths, setMatrixWidths] = useState<VendorMatrixColumnWidths>(
+    () => getDefaultVendorMatrixWidths()
+  );
+  const [activeMatrixResizeId, setActiveMatrixResizeId] = useState<
+    string | null
+  >(null);
+  const matrixResizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setMatrixWidths(loadVendorMatrixWidths());
+    return () => {
+      matrixResizeCleanupRef.current?.();
+    };
+  }, []);
+
+  const activeVendorIds = useMemo(
+    () => categoryData.vendors.map((v) => v.id),
+    [categoryData.vendors]
+  );
+
+  const hasCustomMatrixCols = useMemo(
+    () => hasCustomVendorMatrixWidths(matrixWidths, activeVendorIds),
+    [matrixWidths, activeVendorIds]
+  );
+
+  const totalMatrixWidth = useMemo(
+    () => getTotalVendorMatrixWidth(matrixWidths, activeVendorIds),
+    [matrixWidths, activeVendorIds]
+  );
+
+  const updateFixedColWidth = useCallback(
+    (key: VendorMatrixFixedKey, nextWidth: number) => {
+      const clamped = clampMatrixFixedWidth(key, nextWidth);
+      setMatrixWidths((prev) => {
+        if (prev.fixed[key] === clamped) return prev;
+        const updated: VendorMatrixColumnWidths = {
+          ...prev,
+          fixed: { ...prev.fixed, [key]: clamped },
+        };
+        persistVendorMatrixWidths(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const updateVendorSubColWidth = useCallback(
+    (vendorId: string, subKey: "unitPrice" | "subtotal", nextWidth: number) => {
+      const clamped = clampVendorSubColumnWidth(subKey, nextWidth);
+      setMatrixWidths((prev) => {
+        const cur = getVendorSubWidths(prev, vendorId);
+        if (cur[subKey] === clamped) return prev;
+        const updated: VendorMatrixColumnWidths = {
+          ...prev,
+          vendors: {
+            ...prev.vendors,
+            [vendorId]: { ...cur, [subKey]: clamped },
+          },
+        };
+        persistVendorMatrixWidths(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const updateVendorGroupWidth = useCallback(
+    (vendorId: string, startPair: { unitPrice: number; subtotal: number }, deltaPx: number) => {
+      const nextPair = resizeVendorGroupWidths(startPair, deltaPx);
+      setMatrixWidths((prev) => {
+        const cur = getVendorSubWidths(prev, vendorId);
+        if (
+          cur.unitPrice === nextPair.unitPrice &&
+          cur.subtotal === nextPair.subtotal
+        ) {
+          return prev;
+        }
+        const updated: VendorMatrixColumnWidths = {
+          ...prev,
+          vendors: {
+            ...prev.vendors,
+            [vendorId]: nextPair,
+          },
+        };
+        persistVendorMatrixWidths(updated);
+        return updated;
+      });
+    },
+    []
+  );
+
+  const handleResetMatrixCols = () => {
+    setMatrixWidths(getDefaultVendorMatrixWidths());
+    clearVendorMatrixWidths();
+    onInfoFeedback(t("vendors.resetColumnsSuccess"));
+  };
+
+  const startPointerDrag = (
+    resizeId: string,
+    onDelta: (deltaPx: number) => void,
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    matrixResizeCleanupRef.current?.();
+    const startX = e.clientX;
+    setActiveMatrixResizeId(resizeId);
+
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (me: PointerEvent) => {
+      onDelta(me.clientX - startX);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      setActiveMatrixResizeId(null);
+      matrixResizeCleanupRef.current = null;
+    };
+
+    matrixResizeCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+  };
+
+  const renderFixedResizeHandle = (
+    key: VendorMatrixFixedKey,
+    label: string
+  ) => {
+    const bounds = VENDOR_MATRIX_FIXED_BOUNDS[key];
+    const cur = matrixWidths.fixed[key];
+    const resizeId = `fixed:${key}`;
+    const isResizing = activeMatrixResizeId === resizeId;
+
+    return (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        tabIndex={0}
+        aria-label={`${t("materials.resizeColumnAria")} ${label} (${cur}px)`}
+        aria-valuemin={bounds.minWidth}
+        aria-valuemax={bounds.maxWidth}
+        aria-valuenow={cur}
+        title={t("materials.resizeColumnHint")}
+        onPointerDown={(e) => {
+          const startW = matrixWidths.fixed[key];
+          startPointerDrag(
+            resizeId,
+            (delta) => updateFixedColWidth(key, startW + delta),
+            e
+          );
+        }}
+        onDoubleClick={() => updateFixedColWidth(key, bounds.defaultWidth)}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 40 : 16;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            updateFixedColWidth(key, cur + step);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            updateFixedColWidth(key, cur - step);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            updateFixedColWidth(key, bounds.minWidth);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            updateFixedColWidth(key, bounds.maxWidth);
+          } else if (
+            e.key === "Enter" ||
+            e.key === "Backspace" ||
+            e.key === "0"
+          ) {
+            e.preventDefault();
+            updateFixedColWidth(key, bounds.defaultWidth);
+          }
+        }}
+        className={cn(
+          "group/resize absolute right-0 top-0 z-10 flex h-full w-3 translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none",
+          isResizing && "z-20"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-4 w-0.5 rounded-full transition-all",
+            isResizing
+              ? "h-full w-[2.5px] bg-[#2563EB] dark:bg-[#22D3EE]"
+              : "bg-slate-300/80 group-hover/resize:h-6 group-hover/resize:w-[2px] group-hover/resize:bg-[#2563EB] group-focus-visible/resize:h-full group-focus-visible/resize:w-[2.5px] group-focus-visible/resize:bg-[#2563EB] dark:bg-slate-700 dark:group-hover/resize:bg-[#22D3EE] dark:group-focus-visible/resize:bg-[#22D3EE]"
+          )}
+        />
+      </div>
+    );
+  };
+
+  const renderVendorGroupResizeHandle = (vendor: VendorQuote) => {
+    const pair = getVendorSubWidths(matrixWidths, vendor.id);
+    const total = pair.unitPrice + pair.subtotal;
+    const minTotal =
+      VENDOR_SUBCOL_BOUNDS.unitPrice.minWidth +
+      VENDOR_SUBCOL_BOUNDS.subtotal.minWidth;
+    const maxTotal =
+      VENDOR_SUBCOL_BOUNDS.unitPrice.maxWidth +
+      VENDOR_SUBCOL_BOUNDS.subtotal.maxWidth;
+    const resizeId = `vgroup:${vendor.id}`;
+    const isResizing = activeMatrixResizeId === resizeId;
+
+    return (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        tabIndex={0}
+        aria-label={`${t("vendors.resizeVendorGroupAria")} ${vendor.name} (${total}px)`}
+        aria-valuemin={minTotal}
+        aria-valuemax={maxTotal}
+        aria-valuenow={total}
+        title={t("materials.resizeColumnHint")}
+        onPointerDown={(e) => {
+          const startPair = getVendorSubWidths(matrixWidths, vendor.id);
+          startPointerDrag(
+            resizeId,
+            (delta) => updateVendorGroupWidth(vendor.id, startPair, delta),
+            e
+          );
+        }}
+        onDoubleClick={() => {
+          const def = getDefaultVendorSubColumnWidths();
+          updateVendorSubColWidth(vendor.id, "unitPrice", def.unitPrice);
+          updateVendorSubColWidth(vendor.id, "subtotal", def.subtotal);
+        }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 40 : 16;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            updateVendorGroupWidth(vendor.id, pair, step);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            updateVendorGroupWidth(vendor.id, pair, -step);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            updateVendorSubColWidth(
+              vendor.id,
+              "unitPrice",
+              VENDOR_SUBCOL_BOUNDS.unitPrice.minWidth
+            );
+            updateVendorSubColWidth(
+              vendor.id,
+              "subtotal",
+              VENDOR_SUBCOL_BOUNDS.subtotal.minWidth
+            );
+          } else if (e.key === "End") {
+            e.preventDefault();
+            updateVendorSubColWidth(
+              vendor.id,
+              "unitPrice",
+              VENDOR_SUBCOL_BOUNDS.unitPrice.maxWidth
+            );
+            updateVendorSubColWidth(
+              vendor.id,
+              "subtotal",
+              VENDOR_SUBCOL_BOUNDS.subtotal.maxWidth
+            );
+          } else if (
+            e.key === "Enter" ||
+            e.key === "Backspace" ||
+            e.key === "0"
+          ) {
+            e.preventDefault();
+            const def = getDefaultVendorSubColumnWidths();
+            updateVendorSubColWidth(vendor.id, "unitPrice", def.unitPrice);
+            updateVendorSubColWidth(vendor.id, "subtotal", def.subtotal);
+          }
+        }}
+        className={cn(
+          "group/resize absolute right-0 top-0 z-10 flex h-full w-3 translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none",
+          isResizing && "z-20"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-6 w-0.5 rounded-full transition-all",
+            isResizing
+              ? "h-full w-[2.5px] bg-[#2563EB] dark:bg-[#22D3EE]"
+              : "bg-slate-300/80 group-hover/resize:h-10 group-hover/resize:w-[2px] group-hover/resize:bg-[#2563EB] group-focus-visible/resize:h-full group-focus-visible/resize:w-[2.5px] group-focus-visible/resize:bg-[#2563EB] dark:bg-slate-700 dark:group-hover/resize:bg-[#22D3EE] dark:group-focus-visible/resize:bg-[#22D3EE]"
+          )}
+        />
+      </div>
+    );
+  };
+
+  const renderVendorSubResizeHandle = (
+    vendor: VendorQuote,
+    subKey: "unitPrice" | "subtotal"
+  ) => {
+    const bounds = VENDOR_SUBCOL_BOUNDS[subKey];
+    const cur = getVendorSubWidths(matrixWidths, vendor.id)[subKey];
+    const subLabel =
+      subKey === "unitPrice"
+        ? t("vendors.resizeSubColUnitPrice")
+        : t("vendors.resizeSubColSubtotal");
+    const resizeId = `vsub:${vendor.id}:${subKey}`;
+    const isResizing = activeMatrixResizeId === resizeId;
+
+    return (
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        tabIndex={0}
+        aria-label={`${t("materials.resizeColumnAria")} ${vendor.name} — ${subLabel} (${cur}px)`}
+        aria-valuemin={bounds.minWidth}
+        aria-valuemax={bounds.maxWidth}
+        aria-valuenow={cur}
+        title={t("materials.resizeColumnHint")}
+        onPointerDown={(e) => {
+          const startW = getVendorSubWidths(matrixWidths, vendor.id)[subKey];
+          startPointerDrag(
+            resizeId,
+            (delta) => updateVendorSubColWidth(vendor.id, subKey, startW + delta),
+            e
+          );
+        }}
+        onDoubleClick={() =>
+          updateVendorSubColWidth(vendor.id, subKey, bounds.defaultWidth)
+        }
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 40 : 16;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            updateVendorSubColWidth(vendor.id, subKey, cur + step);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            updateVendorSubColWidth(vendor.id, subKey, cur - step);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            updateVendorSubColWidth(vendor.id, subKey, bounds.minWidth);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            updateVendorSubColWidth(vendor.id, subKey, bounds.maxWidth);
+          } else if (
+            e.key === "Enter" ||
+            e.key === "Backspace" ||
+            e.key === "0"
+          ) {
+            e.preventDefault();
+            updateVendorSubColWidth(vendor.id, subKey, bounds.defaultWidth);
+          }
+        }}
+        className={cn(
+          "group/resize absolute right-0 top-0 z-10 flex h-full w-3 translate-x-1/2 cursor-col-resize touch-none select-none items-center justify-center focus-visible:outline-none",
+          isResizing && "z-20"
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "h-3.5 w-0.5 rounded-full transition-all",
+            isResizing
+              ? "h-full w-[2.5px] bg-[#2563EB] dark:bg-[#22D3EE]"
+              : "bg-slate-300/80 group-hover/resize:h-5 group-hover/resize:w-[2px] group-hover/resize:bg-[#2563EB] group-focus-visible/resize:h-full group-focus-visible/resize:w-[2.5px] group-focus-visible/resize:bg-[#2563EB] dark:bg-slate-700 dark:group-hover/resize:bg-[#22D3EE] dark:group-focus-visible/resize:bg-[#22D3EE]"
+          )}
+        />
+      </div>
+    );
+  };
 
   const summaryByVendorId = useMemo(
     () => new Map(categoryData.vendorSummaries.map((v) => [v.vendorId, v])),
@@ -1314,6 +2224,13 @@ function CategoryComparisonSection({
             </Badge>
           )}
 
+          <Button variant="outline" size="sm" onClick={onOpenExportPdf}>
+            <FileDown
+              className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#22D3EE]"
+              aria-hidden="true"
+            />
+            {t("vendors.exportPdfBtn")}
+          </Button>
           <Button variant="outline" size="sm" onClick={onAddVendor}>
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             {t("vendors.addVendorInCategory")} {categoryData.category}
@@ -1321,7 +2238,7 @@ function CategoryComparisonSection({
         </div>
       </div>
 
-      {/* Explicit Criteria Strip + Narrow Viewport Scroll Hint */}
+      {/* Explicit Criteria Strip + Reset Columns + Narrow Viewport Scroll Hint */}
       {categoryData.vendors.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/90 px-3.5 py-2 text-[11px] text-slate-700 dark:border-slate-800 dark:bg-[#0D1321] dark:text-slate-300">
           <span className="inline-flex items-center gap-1.5">
@@ -1331,10 +2248,23 @@ function CategoryComparisonSection({
             />
             {t("vendors.rulesBanner")}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-600 xl:hidden dark:text-[#94A3B8]">
-            <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("state.scrollTableHint")}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {hasCustomMatrixCols && (
+              <button
+                type="button"
+                onClick={handleResetMatrixCols}
+                title={t("materials.resetColumnsTip")}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] dark:border-slate-700 dark:bg-[#111827] dark:text-slate-200 dark:hover:bg-[#1F2937] cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                {t("vendors.resetColumnsBtn")}
+              </button>
+            )}
+            <span className="inline-flex items-center gap-1.5 text-slate-600 xl:hidden dark:text-[#94A3B8]">
+              <MoveHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("state.scrollTableHint")}
+            </span>
+          </div>
         </div>
       )}
 
@@ -1385,29 +2315,51 @@ function CategoryComparisonSection({
           </div>
         ) : (
           <div className="max-h-[calc(100vh-350px)] overflow-auto">
-            <table className="w-full border-collapse text-left text-xs">
+            <table
+              className="table-fixed border-collapse text-left text-xs"
+              style={{ width: `${totalMatrixWidth}px`, minWidth: "100%" }}
+            >
+              <colgroup>
+                <col style={{ width: `${matrixWidths.fixed.quoteItem}px` }} />
+                <col style={{ width: `${matrixWidths.fixed.unit}px` }} />
+                <col style={{ width: `${matrixWidths.fixed.qty}px` }} />
+                {categoryData.vendors.map((vendor) => {
+                  const pair = getVendorSubWidths(matrixWidths, vendor.id);
+                  return (
+                    <React.Fragment key={`col-${vendor.id}`}>
+                      <col style={{ width: `${pair.unitPrice}px` }} />
+                      <col style={{ width: `${pair.subtotal}px` }} />
+                    </React.Fragment>
+                  );
+                })}
+                <col style={{ width: `${matrixWidths.fixed.lowestUnit}px` }} />
+                <col style={{ width: `${matrixWidths.fixed.bestVendor}px` }} />
+              </colgroup>
               <thead className="sticky top-0 z-20 bg-slate-50 dark:bg-[#0D1321]">
                 <tr className="border-b border-slate-200 dark:border-[#1F2937]">
                   <th
                     scope="col"
                     rowSpan={2}
-                    className="sticky left-0 top-0 z-30 min-w-[175px] border-r border-slate-200 bg-slate-50 px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)] sm:min-w-[240px] dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
+                    className="relative top-0 z-30 border-r border-slate-200 bg-slate-50 px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)] sm:sticky sm:left-0 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
-                    Quote Item
+                    <span className="block truncate pr-2">Quote Item</span>
+                    {renderFixedResizeHandle("quoteItem", "Quote Item")}
                   </th>
                   <th
                     scope="col"
                     rowSpan={2}
-                    className="w-16 border-r border-slate-200 bg-slate-50 px-3 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
+                    className="relative border-r border-slate-200 bg-slate-50 px-2.5 py-3 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
-                    Unit
+                    <span className="block truncate">Unit</span>
+                    {renderFixedResizeHandle("unit", "Unit")}
                   </th>
                   <th
                     scope="col"
                     rowSpan={2}
-                    className="w-20 border-r border-slate-200 bg-slate-50 px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
+                    className="relative border-r border-slate-200 bg-slate-50 px-2.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
-                    Qty
+                    <span className="block truncate pr-1">Qty</span>
+                    {renderFixedResizeHandle("qty", "Qty")}
                   </th>
 
                   {categoryData.vendors.map((vendor) => {
@@ -1424,7 +2376,7 @@ function CategoryComparisonSection({
                         scope="colgroup"
                         colSpan={2}
                         className={cn(
-                          "min-w-[260px] border-r border-slate-200 px-3 py-2.5 align-top dark:border-[#1F2937]",
+                          "relative border-r border-slate-200 px-3 py-2.5 align-top dark:border-[#1F2937]",
                           isManualChosen
                             ? "bg-blue-50 dark:bg-[#14233F]"
                             : isChosen
@@ -1436,13 +2388,14 @@ function CategoryComparisonSection({
                           <input
                             type="text"
                             value={vendor.name}
+                            title={vendor.name}
                             aria-label={`${t("a11y.vendorName")}: ${vendor.name}`}
                             onChange={(e) =>
                               onUpdateVendor(vendor.id, {
                                 name: e.target.value,
                               })
                             }
-                            className="h-7 w-full rounded border border-transparent bg-transparent px-1.5 py-0.5 text-xs font-semibold text-slate-900 hover:border-slate-300 focus-visible:border-[#2563EB] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus-visible:bg-[#090D16]"
+                            className="h-7 w-full min-w-0 truncate rounded border border-transparent bg-transparent px-1.5 py-0.5 text-xs font-semibold text-slate-900 hover:border-slate-300 focus-visible:border-[#2563EB] focus-visible:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus-visible:bg-[#090D16]"
                           />
                           <button
                             type="button"
@@ -1468,7 +2421,7 @@ function CategoryComparisonSection({
                                 quoteDate: e.target.value,
                               })
                             }
-                            className="rounded border border-slate-300/90 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-300"
+                            className="max-w-full rounded border border-slate-300/90 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 focus-visible:border-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]/30 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-slate-300"
                           />
                           {vSum && renderVendorProgressBadge(vSum)}
                         </div>
@@ -1494,26 +2447,27 @@ function CategoryComparisonSection({
                           >
                             {isManualChosen ? (
                               <>
-                                <Lock className="h-3 w-3" aria-hidden="true" />
-                                {t("vendors.chosenManualBtn")}
+                                <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{t("vendors.chosenManualBtn")}</span>
                               </>
                             ) : isAutoWinner &&
                               !categoryData.manualSelectedVendorId ? (
                               <>
                                 <CheckCircle2
-                                  className="h-3 w-3"
+                                  className="h-3 w-3 shrink-0"
                                   aria-hidden="true"
                                 />
-                                {t("vendors.autoWinnerBtn")}
+                                <span className="truncate">{t("vendors.autoWinnerBtn")}</span>
                               </>
                             ) : (
                               <>
-                                <Check className="h-3 w-3" aria-hidden="true" />
-                                {t("vendors.chooseVendorBtn")}
+                                <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{t("vendors.chooseVendorBtn")}</span>
                               </>
                             )}
                           </button>
                         </div>
+                        {renderVendorGroupResizeHandle(vendor)}
                       </th>
                     );
                   })}
@@ -1521,16 +2475,18 @@ function CategoryComparisonSection({
                   <th
                     scope="col"
                     rowSpan={2}
-                    className="w-28 border-r border-slate-200 bg-slate-50 px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
+                    className="relative border-r border-slate-200 bg-slate-50 px-2.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
-                    Lowest Unit
+                    <span className="block truncate pr-1">Lowest Unit</span>
+                    {renderFixedResizeHandle("lowestUnit", "Lowest Unit")}
                   </th>
                   <th
                     scope="col"
                     rowSpan={2}
-                    className="min-w-[145px] bg-slate-50 px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:bg-[#0D1321] dark:text-[#94A3B8]"
+                    className="relative bg-slate-50 px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:bg-[#0D1321] dark:text-[#94A3B8]"
                   >
-                    Best Vendor
+                    <span className="block truncate pr-2">Best Vendor</span>
+                    {renderFixedResizeHandle("bestVendor", "Best Vendor")}
                   </th>
                 </tr>
 
@@ -1539,15 +2495,17 @@ function CategoryComparisonSection({
                     <React.Fragment key={`${vendor.id}-sub`}>
                       <th
                         scope="col"
-                        className="w-28 border-r border-slate-200/80 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#0D1321]"
+                        className="relative border-r border-slate-200/80 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#0D1321]"
                       >
-                        Unit Price
+                        <span className="block truncate pr-1">Unit Price</span>
+                        {renderVendorSubResizeHandle(vendor, "unitPrice")}
                       </th>
                       <th
                         scope="col"
-                        className="w-32 border-r border-slate-200 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#0D1321]"
+                        className="relative border-r border-slate-200 bg-slate-50 px-2.5 py-1.5 text-right dark:border-[#1F2937] dark:bg-[#0D1321]"
                       >
-                        Subtotal
+                        <span className="block truncate pr-1">Subtotal</span>
+                        {renderVendorSubResizeHandle(vendor, "subtotal")}
                       </th>
                     </React.Fragment>
                   ))}
@@ -1578,15 +2536,18 @@ function CategoryComparisonSection({
                         key={row.item.id}
                         className="group bg-white hover:bg-slate-50/90 dark:bg-[#111827] dark:hover:bg-[#182234]"
                       >
-                        <td className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2 font-medium text-slate-900 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.06)] group-hover:bg-slate-50 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC] dark:group-hover:bg-[#182234]">
+                        <td className="border-r border-slate-200 bg-white px-3.5 py-2 font-medium text-slate-900 shadow-[2px_0_4px_-2px_rgba(15,23,42,0.06)] group-hover:bg-slate-50 sm:sticky sm:left-0 sm:z-10 dark:border-[#1F2937] dark:bg-[#111827] dark:text-[#F8FAFC] dark:group-hover:bg-[#182234]">
                           <div
                             title={row.item.quoteItem}
-                            className="max-w-[200px] truncate sm:max-w-[270px]"
+                            className="w-full truncate"
                           >
                             {row.item.quoteItem}
                           </div>
                           {row.item.finish && (
-                            <div className="text-[11px] font-normal text-slate-600 dark:text-slate-400">
+                            <div
+                              title={row.item.finish}
+                              className="w-full truncate text-[11px] font-normal text-slate-600 dark:text-slate-400"
+                            >
                               {row.item.finish}
                             </div>
                           )}
@@ -1721,7 +2682,7 @@ function CategoryComparisonSection({
                 <tr className="border-b border-slate-200 dark:border-[#1F2937]">
                   <td
                     colSpan={3}
-                    className="sticky left-0 z-10 border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200"
+                    className="border-r border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-800 sm:sticky sm:left-0 sm:z-10 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-slate-200"
                   >
                     Items Subtotal ({categoryData.category})
                   </td>
@@ -1758,7 +2719,7 @@ function CategoryComparisonSection({
                 <tr className="border-b border-slate-200 bg-white dark:border-[#1F2937] dark:bg-[#111827]">
                   <td
                     colSpan={3}
-                    className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 dark:border-[#1F2937] dark:bg-[#111827] dark:text-slate-300"
+                    className="border-r border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 sm:sticky sm:left-0 sm:z-10 dark:border-[#1F2937] dark:bg-[#111827] dark:text-slate-300"
                   >
                     {t("vendors.freightOptional")} ({categoryData.category})
                   </td>
@@ -1800,7 +2761,7 @@ function CategoryComparisonSection({
                 <tr className="bg-slate-900 text-white dark:bg-[#05080F]">
                   <td
                     colSpan={3}
-                    className="sticky left-0 z-10 border-r border-slate-700 bg-slate-900 px-3.5 py-3 text-xs font-bold uppercase tracking-wider dark:border-[#1F2937] dark:bg-[#05080F]"
+                    className="border-r border-slate-700 bg-slate-900 px-3.5 py-3 text-xs font-bold uppercase tracking-wider sm:sticky sm:left-0 sm:z-10 dark:border-[#1F2937] dark:bg-[#05080F]"
                   >
                     TOTAL ({categoryData.category})
                   </td>

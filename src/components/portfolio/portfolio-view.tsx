@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowUpRight,
+  BarChart3,
   CheckCircle2,
   DollarSign,
   FileSpreadsheet,
@@ -332,15 +333,22 @@ export function PortfolioView() {
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => setIsNewOpen(true)}
-          className="self-start sm:self-auto"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          {t("portfolio.newProject")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link href="/analytics">
+            <Button variant="outline" size="sm">
+              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("portfolio.openAnalytics")}
+            </Button>
+          </Link>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setIsNewOpen(true)}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t("portfolio.newProject")}
+          </Button>
+        </div>
       </div>
 
       {syncError && (

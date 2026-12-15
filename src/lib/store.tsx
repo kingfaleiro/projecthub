@@ -132,6 +132,11 @@ interface AppContextValue {
     category: MaterialCategory,
     vendorId: string | null
   ) => void;
+  reassignCategoryInProject: (
+    projectId: string,
+    fromCategory: MaterialCategory,
+    toCategory: MaterialCategory
+  ) => Promise<{ updatedMaterialsCount: number; updatedVendorsCount: number }>;
   resetDemoData: () => void;
   signInEmail: (email: string, password: string) => Promise<void>;
   signUpEmail: (name: string, email: string, password: string) => Promise<void>;
@@ -753,6 +758,110 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateProject]
   );
 
+  const reassignCategoryInProject = useCallback(
+    async (
+      projectId: string,
+      fromCategory: MaterialCategory,
+      toCategory: MaterialCategory
+    ): Promise<{ updatedMaterialsCount: number; updatedVendorsCount: number }> => {
+      const targetProject = projectsRef.current.find((p) => p.id === projectId);
+      if (!targetProject || fromCategory === toCategory) {
+        return { updatedMaterialsCount: 0, updatedVendorsCount: 0 };
+      }
+
+      const affectedMaterials = targetProject.materials
+        .filter((m) => m.category === fromCategory)
+        .map((m) => ({ ...m, category: toCategory }));
+
+      const affectedVendors = targetProject.vendors
+        .filter((v) => v.category === fromCategory)
+        .map((v) => ({ ...v, category: toCategory }));
+
+      let nextSelectedMap:
+        | Partial<Record<MaterialCategory, string>>
+        | undefined;
+      let changedSelectedMap = false;
+      if (
+        targetProject.selectedVendorByCategory &&
+        targetProject.selectedVendorByCategory[fromCategory]
+      ) {
+        const cloned: Partial<Record<MaterialCategory, string>> = {
+          ...targetProject.selectedVendorByCategory,
+        };
+        const movedVendorId = cloned[fromCategory];
+        delete cloned[fromCategory];
+        if (movedVendorId && !cloned[toCategory]) {
+          cloned[toCategory] = movedVendorId;
+        }
+        nextSelectedMap = cloned;
+        changedSelectedMap = true;
+      }
+
+      if (
+        affectedMaterials.length === 0 &&
+        affectedVendors.length === 0 &&
+        !changedSelectedMap
+      ) {
+        return { updatedMaterialsCount: 0, updatedVendorsCount: 0 };
+      }
+
+      setProjects((prev) =>
+        prev.map((p) => {
+          if (p.id !== projectId) return p;
+          return {
+            ...p,
+            materials: p.materials.map((m) =>
+              m.category === fromCategory ? { ...m, category: toCategory } : m
+            ),
+            vendors: p.vendors.map((v) =>
+              v.category === fromCategory ? { ...v, category: toCategory } : v
+            ),
+            ...(changedSelectedMap
+              ? { selectedVendorByCategory: nextSelectedMap }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          };
+        })
+      );
+
+      if (!isDemoMode && firebaseUser) {
+        const writePromises: Promise<unknown>[] = [];
+        if (affectedMaterials.length > 0) {
+          writePromises.push(
+            trackWrite(batchUpsertMaterials(projectId, affectedMaterials))
+          );
+        }
+        if (affectedVendors.length > 0) {
+          writePromises.push(
+            trackWrite(
+              Promise.all(
+                affectedVendors.map((v) => upsertVendor(projectId, v))
+              )
+            )
+          );
+        }
+        if (changedSelectedMap && nextSelectedMap) {
+          writePromises.push(
+            trackWrite(
+              updateProjectDoc(projectId, {
+                selectedVendorByCategory: nextSelectedMap,
+              })
+            )
+          );
+        }
+        await Promise.all(writePromises);
+      } else {
+        setHasSaved(true);
+      }
+
+      return {
+        updatedMaterialsCount: affectedMaterials.length,
+        updatedVendorsCount: affectedVendors.length,
+      };
+    },
+    [firebaseUser, isDemoMode, trackWrite]
+  );
+
   const resetDemoData = useCallback(() => {
     setProjects(SEED_PROJECTS);
     if (typeof window !== "undefined") {
@@ -851,6 +960,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeVendor,
     setSelectedQuoteItems,
     setCategoryChosenVendor,
+    reassignCategoryInProject,
     resetDemoData,
     signInEmail,
     signUpEmail,

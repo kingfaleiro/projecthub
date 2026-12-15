@@ -295,11 +295,23 @@ export function computeProjectAnalytics(project: Project): ProjectAnalytics {
     if (v.category) explicitVendorCategories.add(v.category);
   }
 
-  const orderedCategories = MATERIAL_CATEGORIES.filter(
-    (cat) =>
-      (materialsByCategory.get(cat)?.length ?? 0) > 0 ||
-      explicitVendorCategories.has(cat)
-  );
+  const defaultCategoriesSet = new Set<string>(MATERIAL_CATEGORIES);
+  const customCategories = new Set<string>();
+  for (const cat of materialsByCategory.keys()) {
+    if (!defaultCategoriesSet.has(cat)) customCategories.add(cat);
+  }
+  for (const cat of explicitVendorCategories) {
+    if (!defaultCategoriesSet.has(cat)) customCategories.add(cat);
+  }
+
+  const orderedCategories: MaterialCategory[] = [
+    ...MATERIAL_CATEGORIES.filter(
+      (cat) =>
+        (materialsByCategory.get(cat)?.length ?? 0) > 0 ||
+        explicitVendorCategories.has(cat)
+    ),
+    ...Array.from(customCategories).sort((a, b) => a.localeCompare(b)),
+  ];
 
   // Track legacy uncategorized vendors so their single legacy freight is never double-counted across categories
   const legacyVendors = project.vendors.filter((v) => !v.category);

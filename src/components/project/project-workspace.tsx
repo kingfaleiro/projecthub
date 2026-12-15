@@ -17,7 +17,6 @@ import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { computeProjectAnalytics } from "@/lib/calculations";
 import {
-  MATERIAL_CATEGORIES,
   MaterialCategory,
   ProjectStatus,
 } from "@/lib/types";
@@ -57,9 +56,8 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const initialVendorCategory: MaterialCategory | "summary" | null =
     rawCategory === "summary"
       ? "summary"
-      : rawCategory &&
-          (MATERIAL_CATEGORIES as readonly string[]).includes(rawCategory)
-        ? (rawCategory as MaterialCategory)
+      : rawCategory && rawCategory.trim().length > 0
+        ? (rawCategory.trim() as MaterialCategory)
         : null;
 
   const setActiveTab = (

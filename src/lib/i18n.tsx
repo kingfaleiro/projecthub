@@ -201,6 +201,21 @@ const ptBR = {
   "workspace.location": "Localização",
   "workspace.status": "Status",
 
+  // Delete Project
+  "deleteProject.btn": "Excluir Projeto",
+  "deleteProject.tooltip": "Excluir projeto",
+  "deleteProject.title": "Excluir Projeto",
+  "deleteProject.desc": "Esta ação é permanente e não pode ser desfeita.",
+  "deleteProject.confirmPrefix": "Tem certeza que deseja excluir o projeto",
+  "deleteProject.willRemove": "Também serão removidos permanentemente:",
+  "deleteProject.materialsCount": "item(ns) no Material Check",
+  "deleteProject.vendorsCount": "fornecedor(es) e cotações",
+  "deleteProject.confirmBtn": "Sim, Excluir Projeto",
+  "deleteProject.deleting": "Excluindo...",
+  "deleteProject.error": "Não foi possível excluir o projeto. Tente novamente.",
+  "deleteProject.dangerZoneTitle": "Zona de Perigo",
+  "deleteProject.dangerZoneDesc": "Remove permanentemente este projeto, seus materiais e todas as cotações associadas.",
+
   // Project Dashboard
   "dashboard.kpiTotalBudget": "Orçamento Total",
   "dashboard.kpiBothQty": "Items with both qty",
@@ -622,6 +637,21 @@ const en: Record<TranslationKey, string> = {
   "workspace.revisionMbt": "MBT Revision",
   "workspace.location": "Location",
   "workspace.status": "Status",
+
+  // Delete Project
+  "deleteProject.btn": "Delete Project",
+  "deleteProject.tooltip": "Delete project",
+  "deleteProject.title": "Delete Project",
+  "deleteProject.desc": "This action is permanent and cannot be undone.",
+  "deleteProject.confirmPrefix": "Are you sure you want to delete the project",
+  "deleteProject.willRemove": "The following data will also be permanently deleted:",
+  "deleteProject.materialsCount": "item(s) in Material Check",
+  "deleteProject.vendorsCount": "vendor(s) and quotes",
+  "deleteProject.confirmBtn": "Yes, Delete Project",
+  "deleteProject.deleting": "Deleting...",
+  "deleteProject.error": "Could not delete the project. Please try again.",
+  "deleteProject.dangerZoneTitle": "Danger Zone",
+  "deleteProject.dangerZoneDesc": "Permanently removes this project, its materials, and all associated vendor quotes.",
 
   // Project Dashboard
   "dashboard.kpiTotalBudget": "Total Budget",

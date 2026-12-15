@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Scale,
   Settings2,
+  Trash2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
@@ -22,6 +23,7 @@ import { ProjectStatusBadge } from "@/components/ui/status-badges";
 import { ProjectDashboard } from "./project-dashboard";
 import { MaterialCheckTable } from "./material-check-table";
 import { VendorComparisonView } from "./vendor-comparison-view";
+import { DeleteProjectDialog } from "./delete-project-dialog";
 import { cn } from "@/lib/utils";
 
 type ProjectTab = "overview" | "materials" | "vendors";
@@ -62,6 +64,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   };
 
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const analytics = useMemo(
     () => (project ? computeProjectAnalytics(project) : null),
@@ -219,6 +222,18 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             <Settings2 className="h-3.5 w-3.5" />
             {t("workspace.budgetBtn")}
           </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => setDeleteOpen(true)}
+            title={t("deleteProject.tooltip")}
+            aria-label={t("deleteProject.tooltip")}
+            className="text-slate-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:text-[#94A3B8] dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
 
@@ -320,6 +335,28 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
               <option value="archived">{t("status.archived")}</option>
             </select>
           </div>
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200/80 bg-rose-50/60 px-3.5 py-3 dark:border-rose-500/25 dark:bg-rose-500/10">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                {t("deleteProject.dangerZoneTitle")}
+              </p>
+              <p className="mt-0.5 text-[11px] text-rose-600/90 dark:text-rose-300/80">
+                {t("deleteProject.dangerZoneDesc")}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                setSettingsOpen(false);
+                setDeleteOpen(true);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {t("deleteProject.btn")}
+            </Button>
+          </div>
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-[#1F2937]">
             <Button
               type="button"
@@ -334,6 +371,13 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
         </form>
       </Dialog>
+
+      <DeleteProjectDialog
+        project={project}
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => router.replace("/")}
+      />
     </div>
   );
 }

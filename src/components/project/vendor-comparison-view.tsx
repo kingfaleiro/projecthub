@@ -1264,7 +1264,7 @@ function CategoryComparisonSection({
                               ),
                             })
                           }
-                          className="w-28 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-right text-xs font-medium text-slate-900 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] tabular-nums"
+                          className="w-28 rounded border border-slate-200 bg-slate-50 px-2 py-1 text-right text-xs font-medium text-slate-900 focus:border-[#3B82F6] focus:bg-white focus:outline-none dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16] tabular-nums"
                         />
                       </div>
                     </td>

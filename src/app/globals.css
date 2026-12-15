@@ -50,6 +50,12 @@ html.dark {
   color-scheme: dark;
 }
 
+.dark select option,
+.dark select optgroup {
+  background-color: #111827;
+  color: #F8FAFC;
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);

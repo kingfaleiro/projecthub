@@ -252,13 +252,22 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               value={currentProjectInView?.id ?? activeProject?.id ?? ""}
               onChange={(e) => handleProjectSwitch(e.target.value)}
               disabled={projects.length === 0}
-              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 focus:border-[#3B82F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus:border-[#3B82F6]"
+              className="h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 focus:border-[#3B82F6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/30 dark:border-[#1F2937] dark:bg-[#090D16] dark:text-[#F8FAFC] dark:hover:border-slate-700 dark:focus:border-[#3B82F6] dark:focus:bg-[#090D16]"
             >
               {projects.length === 0 ? (
-                <option value="">{t("nav.noProjects")}</option>
+                <option
+                  value=""
+                  className="bg-white text-slate-900 dark:bg-[#111827] dark:text-[#F8FAFC]"
+                >
+                  {t("nav.noProjects")}
+                </option>
               ) : (
                 projects.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <option
+                    key={p.id}
+                    value={p.id}
+                    className="bg-white text-slate-900 dark:bg-[#111827] dark:text-[#F8FAFC]"
+                  >
                     {p.name} ({p.revision})
                   </option>
                 ))

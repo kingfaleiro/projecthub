@@ -92,7 +92,7 @@ interface AppContextValue {
       >
     >
   ) => void;
-  deleteProject: (projectId: string) => void;
+  deleteProject: (projectId: string) => Promise<void>;
   addMaterial: (
     projectId: string,
     material?: Partial<Omit<MaterialItem, "id" | "sortOrder">>
@@ -371,11 +371,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteProject = useCallback(
-    (projectId: string) => {
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    async (projectId: string) => {
       if (!isDemoMode && firebaseUser) {
-        deleteProjectDoc(projectId).catch(console.error);
+        await deleteProjectDoc(projectId);
       }
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
     },
     [firebaseUser, isDemoMode]
   );

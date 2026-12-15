@@ -13,6 +13,7 @@ import {
   List,
   Plus,
   Search,
+  Trash2,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -21,7 +22,7 @@ import { useAppStore } from "@/lib/store";
 import { useI18n } from "@/lib/i18n";
 import { computeProjectAnalytics } from "@/lib/calculations";
 import { formatCurrency, formatPercent } from "@/lib/format";
-import { ProjectStatus } from "@/lib/types";
+import { Project, ProjectStatus } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,7 @@ import { Badge } from "@/components/ui/badge";
 import { ProjectStatusBadge } from "@/components/ui/status-badges";
 import { ProjectHealthBar } from "@/components/ui/project-health-bar";
 import { NewProjectModal } from "./new-project-modal";
+import { DeleteProjectDialog } from "@/components/project/delete-project-dialog";
 import { cn } from "@/lib/utils";
 
 type StatusFilter = "all" | ProjectStatus | "over_budget";
@@ -46,6 +48,7 @@ export function PortfolioView() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [isNewOpen, setIsNewOpen] = useState(false);
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
 
   const enrichedProjects = useMemo(() => {
     return projects.map((project) => ({
@@ -546,12 +549,25 @@ export function PortfolioView() {
                       </td>
 
                       <td className="px-4 py-3.5 text-right">
-                        <Link href={`/project?id=${project.id}&tab=overview`}>
-                          <Button variant="outline" size="sm">
-                            {t("common.open")}
-                            <ArrowUpRight className="h-3.5 w-3.5" />
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Link href={`/project?id=${project.id}&tab=overview`}>
+                            <Button variant="outline" size="sm">
+                              {t("common.open")}
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Button>
+                          </Link>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => setProjectToDelete(project)}
+                            title={t("deleteProject.tooltip")}
+                            aria-label={t("deleteProject.tooltip")}
+                            className="text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
                           </Button>
-                        </Link>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -661,12 +677,25 @@ export function PortfolioView() {
                         ? `${analytics.alertsCount} ${t("portfolio.pendingAlertsCount")}`
                         : t("portfolio.noPendingAlerts")}
                     </span>
-                    <Link href={`/project?id=${project.id}&tab=overview`}>
-                      <Button variant="outline" size="sm">
-                        {t("common.open")}
-                        <ArrowUpRight className="h-3.5 w-3.5" />
+                    <div className="flex items-center gap-1.5">
+                      <Link href={`/project?id=${project.id}&tab=overview`}>
+                        <Button variant="outline" size="sm">
+                          {t("common.open")}
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Button>
+                      </Link>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setProjectToDelete(project)}
+                        title={t("deleteProject.tooltip")}
+                        aria-label={t("deleteProject.tooltip")}
+                        className="text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
-                    </Link>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -676,6 +705,11 @@ export function PortfolioView() {
       )}
 
       <NewProjectModal open={isNewOpen} onClose={() => setIsNewOpen(false)} />
+      <DeleteProjectDialog
+        project={projectToDelete}
+        open={Boolean(projectToDelete)}
+        onClose={() => setProjectToDelete(null)}
+      />
     </div>
   );
 }

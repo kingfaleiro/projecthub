@@ -10,11 +10,12 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { MaterialCategory, Project, ProjectStatus } from "../types";
 import { getFirebaseDb } from "./config";
-import { listMaterials } from "./materials";
-import { listVendors } from "./vendors";
+import { listMaterials, MATERIALS_SUBCOLLECTION } from "./materials";
+import { listVendors, VENDORS_SUBCOLLECTION } from "./vendors";
 
 export const PROJECTS_COLLECTION = "projects";
 
@@ -143,6 +144,29 @@ export async function updateProjectDoc(
 
 export async function deleteProjectDoc(projectId: string): Promise<void> {
   const db = getRequiredDb();
+
+  // Delete subcollections first while parent project still exists so
+  // Firestore security rules (isExistingProjectOwner) authorize every delete.
+  const [materialsSnap, vendorsSnap] = await Promise.all([
+    getDocs(collection(db, PROJECTS_COLLECTION, projectId, MATERIALS_SUBCOLLECTION)),
+    getDocs(collection(db, PROJECTS_COLLECTION, projectId, VENDORS_SUBCOLLECTION)),
+  ]);
+
+  const childRefs = [
+    ...materialsSnap.docs.map((d) => d.ref),
+    ...vendorsSnap.docs.map((d) => d.ref),
+  ];
+
+  const BATCH_LIMIT = 450;
+  for (let i = 0; i < childRefs.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    const chunk = childRefs.slice(i, i + BATCH_LIMIT);
+    for (const ref of chunk) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
+
   await deleteDoc(doc(db, PROJECTS_COLLECTION, projectId));
 }
 

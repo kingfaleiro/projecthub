@@ -16,6 +16,7 @@ import { MaterialCategory, Project, ProjectStatus } from "../types";
 import { getFirebaseDb } from "./config";
 import { listMaterials, MATERIALS_SUBCOLLECTION } from "./materials";
 import { listVendors, VENDORS_SUBCOLLECTION } from "./vendors";
+import { MOCKUPS_SUBCOLLECTION } from "./mockups";
 
 export const PROJECTS_COLLECTION = "projects";
 
@@ -152,9 +153,23 @@ export async function deleteProjectDoc(projectId: string): Promise<void> {
     getDocs(collection(db, PROJECTS_COLLECTION, projectId, VENDORS_SUBCOLLECTION)),
   ]);
 
+  // Mockup Tracker subcollection. Read defensively so project deletion never
+  // breaks if the mockups rules have not been deployed yet (in that case no
+  // mockup documents can exist, because writes would have been denied too).
+  let mockupRefs: (typeof materialsSnap.docs)[number]["ref"][] = [];
+  try {
+    const mockupsSnap = await getDocs(
+      collection(db, PROJECTS_COLLECTION, projectId, MOCKUPS_SUBCOLLECTION)
+    );
+    mockupRefs = mockupsSnap.docs.map((d) => d.ref);
+  } catch (err) {
+    console.warn("Não foi possível listar mockups para exclusão em cascata:", err);
+  }
+
   const childRefs = [
     ...materialsSnap.docs.map((d) => d.ref),
     ...vendorsSnap.docs.map((d) => d.ref),
+    ...mockupRefs,
   ];
 
   const BATCH_LIMIT = 450;

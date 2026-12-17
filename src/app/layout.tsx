@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "@/lib/store";
+import { MockupsProvider } from "@/lib/mockups-store";
 import { LocaleProvider } from "@/lib/i18n";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { AppShell } from "@/components/layout/app-shell";
@@ -58,7 +59,9 @@ export default function RootLayout({
         <ThemeProvider>
           <LocaleProvider>
             <AppProvider>
-              <AppShell>{children}</AppShell>
+              <MockupsProvider>
+                <AppShell>{children}</AppShell>
+              </MockupsProvider>
             </AppProvider>
           </LocaleProvider>
         </ThemeProvider>

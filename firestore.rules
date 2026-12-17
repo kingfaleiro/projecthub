@@ -55,6 +55,33 @@ rules_version = '2';
 //   - createdAt: timestamp | string (optional, 1..64 chars if string, IMMUTABLE on update)
 //   - updatedAt: timestamp | string (optional, 1..64 chars if string)
 //
+// Subcollection: projects/{projectId}/mockups
+// Document ID: {mockupId}
+// Parent Requirement: projects/{projectId} must exist and belong to request.auth.uid
+// Fields:
+//   - code: string (required, 1..40 chars) - Human-readable mockup id (e.g. "MU-001")
+//   - name: string (required, 1..200 chars) - Mockup name
+//   - location: string (required, 0..200 chars) - Mockup location
+//   - internalOwner: string (required, 0..120 chars) - Internal owner
+//   - responsibleCompany: string (required, 0..120 chars) - Responsible company
+//   - materialIds: list (required, max 300 string entries, 1..128 chars each) - Linked material IDs
+//   - materialSupplies: map (optional, max 300 entries, materialId 1..128 chars -> { qty: number >= 0 | null, source: 'office' | 'order' | 'vendor', status: 'pending' | 'ordered' | 'ready' })
+//   - scope: string (required, 0..2000 chars) - Mockup scope
+//   - plannedDate: string (required, 0..30 chars) - Planned date (YYYY-MM-DD or empty)
+//   - completedDate: string (required, 0..30 chars) - Completed date (YYYY-MM-DD or empty)
+//   - submittalsStatus: string (optional, enum: 'not_submitted' | 'in_review' | 'approved' | 'rejected')
+//   - submittalsDate: string (optional, 0..30 chars)
+//   - reviewer: string (required, 0..120 chars) - Reviewer
+//   - status: string (required, enum: 'planned' | 'awaiting_materials' | 'ready' | 'in_progress' |
+//       'awaiting_review' | 'review_requested' | 'approved' | 'rejected_redo' | 'cancelled')
+//   - reviewResult: string (required, enum: 'pending' | 'approved' | 'approved_with_notes' | 'rejected')
+//   - comments: string (required, 0..4000 chars) - Review comments
+//   - evidenceLinks: list (required, max 20 entries) - Each entry map {id: string 1..128, label: string 0..200, url: string 1..2000}
+//   - nextAction: string (required, 0..500 chars) - Next action
+//   - nextActionDate: string (required, 0..30 chars) - Next action date (YYYY-MM-DD or empty)
+//   - createdAt: timestamp | string (optional, 1..64 chars if string, IMMUTABLE on update)
+//   - updatedAt: timestamp | string (optional, 1..64 chars if string)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -201,6 +228,52 @@ service cloud.firestore {
                 data[field][data[field].keys()[0]].size() <= 128)));
     }
 
+    // Validate a single material supply entry map: { qty: number >= 0 | null, source, status }
+    function isValidMaterialSupplyEntry(entry) {
+      let validSources = ['office', 'order', 'vendor'];
+      let validMatStatuses = ['pending', 'ordered', 'ready'];
+      return entry is map &&
+             entry.keys().hasOnly(['qty', 'source', 'status']) &&
+             entry.keys().hasAll(['qty', 'source', 'status']) &&
+             isNullableNonNegativeNumber(entry.qty) &&
+             entry.source is string &&
+             entry.source in validSources &&
+             entry.status is string &&
+             entry.status in validMatStatuses;
+    }
+
+    // Validate optional materialSupplies map: map with at most maxKeys entries
+    // and valid spot-checked entry (materialId -> { qty, source, status })
+    function isOptionalMaterialSuppliesMap(data, field, maxKeys) {
+      return !(field in data) ||
+             (data[field] is map &&
+              data[field].size() <= maxKeys &&
+              (data[field].size() == 0 ||
+               (data[field].keys()[0] is string &&
+                data[field].keys()[0].size() >= 1 &&
+                data[field].keys()[0].size() <= 128 &&
+                isValidMaterialSupplyEntry(data[field][data[field].keys()[0]]))));
+    }
+
+    // Validate evidence links list: list with at most maxSize entries and valid spot-checked
+    // first entry (map with exactly id/label/url keys and bounded string values)
+    function isValidEvidenceLinks(listVal, maxSize) {
+      return listVal is list &&
+             listVal.size() <= maxSize &&
+             (listVal.size() == 0 ||
+              (listVal[0] is map &&
+               listVal[0].keys().hasAll(['id', 'label', 'url']) &&
+               listVal[0].keys().hasOnly(['id', 'label', 'url']) &&
+               listVal[0].id is string &&
+               listVal[0].id.size() >= 1 &&
+               listVal[0].id.size() <= 128 &&
+               listVal[0].label is string &&
+               listVal[0].label.size() <= 200 &&
+               listVal[0].url is string &&
+               listVal[0].url.size() >= 1 &&
+               listVal[0].url.size() <= 2000));
+    }
+
     // ===============================================================
     // Domain Validators (Used in BOTH create and update rules)
     // ===============================================================
@@ -330,6 +403,89 @@ service cloud.firestore {
              isOptionalTimestampOrString(data, 'updatedAt');
     }
 
+    function isValidMockup(data) {
+      let allowedFields = [
+        'code',
+        'name',
+        'location',
+        'internalOwner',
+        'responsibleCompany',
+        'materialIds',
+        'materialSupplies',
+        'scope',
+        'plannedDate',
+        'completedDate',
+        'submittalsStatus',
+        'submittalsDate',
+        'reviewer',
+        'status',
+        'reviewResult',
+        'comments',
+        'evidenceLinks',
+        'nextAction',
+        'nextActionDate',
+        'createdAt',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'code',
+        'name',
+        'location',
+        'internalOwner',
+        'responsibleCompany',
+        'materialIds',
+        'scope',
+        'plannedDate',
+        'completedDate',
+        'reviewer',
+        'status',
+        'reviewResult',
+        'comments',
+        'evidenceLinks',
+        'nextAction',
+        'nextActionDate'
+      ];
+      let validStatuses = [
+        'planned',
+        'awaiting_materials',
+        'ready',
+        'in_progress',
+        'awaiting_review',
+        'review_requested',
+        'approved',
+        'rejected_redo',
+        'cancelled'
+      ];
+      let validReviewResults = ['pending', 'approved', 'approved_with_notes', 'rejected'];
+      let validSubmittalsStatuses = ['not_submitted', 'in_review', 'approved', 'rejected'];
+
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             validStringLength(data, 'code', 1, 40) &&
+             validStringLength(data, 'name', 1, 200) &&
+             validStringLength(data, 'location', 0, 200) &&
+             validStringLength(data, 'internalOwner', 0, 120) &&
+             validStringLength(data, 'responsibleCompany', 0, 120) &&
+             isValidIdList(data.materialIds, 300) &&
+             isOptionalMaterialSuppliesMap(data, 'materialSupplies', 300) &&
+             validStringLength(data, 'scope', 0, 2000) &&
+             validStringLength(data, 'plannedDate', 0, 30) &&
+             validStringLength(data, 'completedDate', 0, 30) &&
+             (!('submittalsStatus' in data) || (data.submittalsStatus is string && data.submittalsStatus in validSubmittalsStatuses)) &&
+             isOptionalStringLength(data, 'submittalsDate', 0, 30) &&
+             validStringLength(data, 'reviewer', 0, 120) &&
+             data.status is string &&
+             data.status in validStatuses &&
+             data.reviewResult is string &&
+             data.reviewResult in validReviewResults &&
+             validStringLength(data, 'comments', 0, 4000) &&
+             isValidEvidenceLinks(data.evidenceLinks, 20) &&
+             validStringLength(data, 'nextAction', 0, 500) &&
+             validStringLength(data, 'nextActionDate', 0, 30) &&
+             isOptionalTimestampOrString(data, 'createdAt') &&
+             isOptionalTimestampOrString(data, 'updatedAt');
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -371,6 +527,16 @@ service cloud.firestore {
         allow update: if isProjectOwnerAfter(projectId) &&
                          areImmutableFieldsUnchanged(['createdAt']) &&
                          isValidVendor(request.resource.data);
+        allow delete: if isExistingProjectOwner(projectId);
+      }
+
+      match /mockups/{mockupId} {
+        allow read: if isExistingProjectOwner(projectId);
+        allow create: if isProjectOwnerAfter(projectId) &&
+                         isValidMockup(request.resource.data);
+        allow update: if isProjectOwnerAfter(projectId) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidMockup(request.resource.data);
         allow delete: if isExistingProjectOwner(projectId);
       }
     }

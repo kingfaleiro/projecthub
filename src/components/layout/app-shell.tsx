@@ -13,6 +13,7 @@ import {
   FolderKanban,
   Globe,
   HardDrive,
+  Layers,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -25,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { useMockups } from "@/lib/mockups-store";
 import { useI18n } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
 import { BuildCoreLogo } from "@/components/ui/buildcore-logo";
@@ -68,6 +70,12 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     user,
     signOutUser,
   } = useAppStore();
+  const {
+    mockups,
+    isLoaded: mockupsLoaded,
+    isSaving: mockupsSaving,
+    error: mockupsError,
+  } = useMockups();
 
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -214,6 +222,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     overview: t("nav.overview"),
     materials: t("nav.materialCheck"),
     vendors: t("nav.vendorComparison"),
+    mockups: t("nav.mockups"),
   };
 
   const initials = (user?.displayName || user?.email || "BC")
@@ -222,6 +231,13 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+
+  const effectiveSyncStatus =
+    syncStatus === "saving" || mockupsSaving
+      ? "saving"
+      : syncStatus === "error" || Boolean(mockupsError)
+        ? "error"
+        : syncStatus;
 
   // User-oriented sync/connection indicator (technical details preserved in tooltip)
   const syncBadge = isDemoMode
@@ -232,7 +248,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         tip: t("nav.syncDemoTip"),
         spin: false,
       }
-    : syncStatus === "saving"
+    : effectiveSyncStatus === "saving"
       ? {
           variant: "cobalt" as const,
           icon: Loader2,
@@ -240,7 +256,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           tip: t("nav.syncSavingTip"),
           spin: true,
         }
-      : syncStatus === "error"
+      : effectiveSyncStatus === "error"
         ? {
             variant: "danger" as const,
             icon: AlertCircle,
@@ -248,7 +264,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             tip: t("nav.syncErrorTip"),
             spin: false,
           }
-        : syncStatus === "saved"
+        : effectiveSyncStatus === "saved"
           ? {
               variant: "success" as const,
               icon: CheckCircle2,
@@ -390,6 +406,32 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                 <span className="truncate">{t("nav.analytics")}</span>
               )}
             </Link>
+            <Link
+              href="/mockups"
+              onClick={() => setMobileOpen(false)}
+              title={t("nav.mockups")}
+              aria-current={pathname === "/mockups" ? "page" : undefined}
+              className={cn(
+                "flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]",
+                pathname === "/mockups"
+                  ? "bg-blue-50 font-semibold text-[#1D4ED8] dark:bg-[#3B82F6]/15 dark:text-[#F8FAFC] dark:ring-1 dark:ring-[#3B82F6]/35"
+                  : "text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#1F2937]/70 dark:hover:text-[#F8FAFC]",
+                isCompact && "justify-center px-0"
+              )}
+            >
+              <Layers
+                aria-hidden="true"
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  pathname === "/mockups"
+                    ? "text-[#2563EB] dark:text-[#22D3EE]"
+                    : ""
+                )}
+              />
+              {!isCompact && (
+                <span className="truncate">{t("nav.mockups")}</span>
+              )}
+            </Link>
           </div>
 
           {/* Project Context Block (Selector + Project-scoped Nav visually grouped) */}
@@ -467,6 +509,15 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                       label: t("nav.vendorComparison"),
                       icon: Scale,
                       count: activeProject.vendors.length,
+                    },
+                    {
+                      key: "mockups",
+                      label: t("nav.mockups"),
+                      icon: Layers,
+                      count: mockupsLoaded
+                        ? mockups.filter((m) => m.projectId === activeProject.id)
+                            .length
+                        : null,
                     },
                   ] as const
                 ).map((item) => {
@@ -793,6 +844,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
                   />
                   <span className="truncate font-semibold text-slate-900 dark:text-[#F8FAFC]">
                     {t("nav.analytics")}
+                  </span>
+                </>
+              )}
+
+              {pathname === "/mockups" && (
+                <>
+                  <ChevronRight
+                    className="h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate font-semibold text-slate-900 dark:text-[#F8FAFC]">
+                    {t("nav.mockups")}
                   </span>
                 </>
               )}

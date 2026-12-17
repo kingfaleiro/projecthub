@@ -64,6 +64,95 @@ export interface Project {
   updatedAt: string;
 }
 
+// ===============================================================
+// Mockup Tracker (independent module — stored in projects/{id}/mockups)
+// Materials are linked by id only (references to projects/{id}/materials).
+// ===============================================================
+
+export const MOCKUP_STATUSES = [
+  "planned",
+  "awaiting_materials",
+  "ready",
+  "in_progress",
+  "awaiting_review",
+  "review_requested",
+  "approved",
+  "rejected_redo",
+  "cancelled",
+] as const;
+
+export type MockupStatus = (typeof MOCKUP_STATUSES)[number];
+
+export const MOCKUP_REVIEW_RESULTS = [
+  "pending",
+  "approved",
+  "approved_with_notes",
+  "rejected",
+] as const;
+
+export type MockupReviewResult = (typeof MOCKUP_REVIEW_RESULTS)[number];
+
+export const MOCKUP_SUBMITTALS_STATUSES = [
+  "not_submitted",
+  "in_review",
+  "approved",
+  "rejected",
+] as const;
+
+export type MockupSubmittalsStatus = (typeof MOCKUP_SUBMITTALS_STATUSES)[number];
+
+export const MOCKUP_MATERIAL_SOURCES = ["office", "order", "vendor"] as const;
+
+export type MockupMaterialSource = (typeof MOCKUP_MATERIAL_SOURCES)[number];
+
+export const MOCKUP_MATERIAL_STATUSES = ["pending", "ordered", "ready"] as const;
+
+export type MockupMaterialStatus = (typeof MOCKUP_MATERIAL_STATUSES)[number];
+
+export interface MockupMaterialSupply {
+  qty: number | null;
+  source: MockupMaterialSource;
+  status: MockupMaterialStatus;
+}
+
+export interface MockupEvidenceLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+export interface MockupItem {
+  id: string; // Firestore document id (globally unique, e.g. "mku_…")
+  projectId: string; // Parent project (derived from the document path)
+  code: string; // Human-readable mockup id, unique per project (e.g. "MU-001")
+  name: string;
+  location: string;
+  internalOwner: string;
+  responsibleCompany: string;
+  materialIds: string[]; // References to MaterialItem.id — never copies
+  materialSupplies: Record<string, MockupMaterialSupply>; // Mockup-only logistics keyed by materialId
+  scope: string;
+  plannedDate: string; // YYYY-MM-DD or ""
+  completedDate: string; // YYYY-MM-DD or ""
+  submittalsStatus: MockupSubmittalsStatus;
+  submittalsDate: string; // YYYY-MM-DD or ""
+  reviewer: string;
+  status: MockupStatus;
+  reviewResult: MockupReviewResult;
+  comments: string;
+  evidenceLinks: MockupEvidenceLink[];
+  nextAction: string;
+  nextActionDate: string; // YYYY-MM-DD or ""
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Editable mockup fields (everything except identity and timestamps). */
+export type MockupInput = Omit<
+  MockupItem,
+  "id" | "projectId" | "code" | "createdAt" | "updatedAt"
+>;
+
 export interface EvaluatedMaterial extends MaterialItem {
   difference: number | null;
   check: CheckStatus;

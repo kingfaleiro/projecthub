@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ClipboardCheck,
   FolderSearch,
+  Layers,
   LayoutDashboard,
   MapPin,
   Scale,
@@ -14,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
+import { useMockups } from "@/lib/mockups-store";
 import { useI18n } from "@/lib/i18n";
 import { computeProjectAnalytics } from "@/lib/calculations";
 import {
@@ -34,10 +36,11 @@ import { ProjectDashboard } from "./project-dashboard";
 import { MaterialCheckTable } from "./material-check-table";
 import { VendorComparisonView } from "./vendor-comparison-view";
 import { DeleteProjectDialog } from "./delete-project-dialog";
+import { ProjectMockupWorkspace } from "@/components/mockups/project-mockup-workspace";
 import { cn } from "@/lib/utils";
 
-type ProjectTab = "overview" | "materials" | "vendors";
-const PROJECT_TABS: ProjectTab[] = ["overview", "materials", "vendors"];
+type ProjectTab = "overview" | "materials" | "vendors" | "mockups";
+const PROJECT_TABS: ProjectTab[] = ["overview", "materials", "vendors", "mockups"];
 
 export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -45,12 +48,15 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
   const { t } = useI18n();
   const { getProject, updateProject, isLoading, syncError, clearSyncError } =
     useAppStore();
+  const { mockups, isLoaded: mockupsLoaded } = useMockups();
   const project = getProject(projectId);
   const idPrefix = useId();
 
   const rawTab = searchParams.get("tab");
   const activeTab: ProjectTab =
-    rawTab === "materials" || rawTab === "vendors" ? rawTab : "overview";
+    rawTab === "materials" || rawTab === "vendors" || rawTab === "mockups"
+      ? rawTab
+      : "overview";
 
   const rawCategory = searchParams.get("category");
   const initialVendorCategory: MaterialCategory | "summary" | null =
@@ -175,6 +181,14 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
         analytics.activeCategoriesCount > 0
           ? `${analytics.quotedCategoriesCount}/${analytics.activeCategoriesCount}`
           : String(project.vendors.length),
+    },
+    {
+      key: "mockups" as const,
+      label: t("nav.mockups"),
+      icon: Layers,
+      badge: mockupsLoaded
+        ? String(mockups.filter((m) => m.projectId === project.id).length)
+        : null,
     },
   ];
 
@@ -305,6 +319,7 @@ export function ProjectWorkspace({ projectId }: { projectId: string }) {
             initialCategory={initialVendorCategory}
           />
         )}
+        {activeTab === "mockups" && <ProjectMockupWorkspace project={project} />}
       </div>
 
       {/* Project Budget / Settings Modal */}

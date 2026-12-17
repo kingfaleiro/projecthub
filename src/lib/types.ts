@@ -113,6 +113,21 @@ export interface MockupMaterialSupply {
   qty: number | null;
   source: MockupMaterialSource;
   status: MockupMaterialStatus;
+  submittalStatus: MockupSubmittalsStatus;
+  submittalDate: string; // YYYY-MM-DD or ""
+}
+
+export interface MockupCustomMaterial {
+  id: string; // e.g. "mcm_<timestamp>_<rand>"
+  category: MaterialCategory; // 1..80 chars
+  material: string; // 1..200 chars
+  finish: string; // 0..120 chars
+  unit: string; // 0..40 chars
+  qty: number | null;
+  source: MockupMaterialSource;
+  status: MockupMaterialStatus;
+  submittalStatus: MockupSubmittalsStatus;
+  submittalDate: string; // YYYY-MM-DD or ""
 }
 
 export interface MockupEvidenceLink {
@@ -130,12 +145,13 @@ export interface MockupItem {
   internalOwner: string;
   responsibleCompany: string;
   materialIds: string[]; // References to MaterialItem.id — never copies
-  materialSupplies: Record<string, MockupMaterialSupply>; // Mockup-only logistics keyed by materialId
+  materialSupplies: Record<string, MockupMaterialSupply>; // Mockup-only logistics & submittal keyed by materialId
+  customMaterials: MockupCustomMaterial[]; // Manual mockup-only items (not in base project materials)
   scope: string;
   plannedDate: string; // YYYY-MM-DD or ""
   completedDate: string; // YYYY-MM-DD or ""
-  submittalsStatus: MockupSubmittalsStatus;
-  submittalsDate: string; // YYYY-MM-DD or ""
+  submittalsStatus: MockupSubmittalsStatus; // Derived aggregate status for compatibility
+  submittalsDate: string; // Derived latest submittal date (YYYY-MM-DD or "")
   reviewer: string;
   status: MockupStatus;
   reviewResult: MockupReviewResult;

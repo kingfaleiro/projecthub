@@ -13,6 +13,7 @@ import {
   MOCKUP_MATERIAL_SOURCES,
   MOCKUP_MATERIAL_STATUSES,
   MOCKUP_SUBMITTALS_STATUSES,
+  MockupCustomMaterial,
   MockupInput,
   MockupItem,
   MockupMaterialSource,
@@ -25,6 +26,7 @@ import {
   deleteMockupDoc,
   listMockups,
   normalizeMockup,
+  summarizeMockupSubmittals,
   updateMockupDoc,
 } from "./firebase";
 import { useAppStore } from "./store";
@@ -121,14 +123,74 @@ function sanitizeInput(input: MockupInput): MockupInput {
     )
       ? val.status
       : "pending";
-    materialSupplies[key] = { qty, source, status };
+    const submittalStatus = MOCKUP_SUBMITTALS_STATUSES.includes(
+      val.submittalStatus as MockupSubmittalsStatus
+    )
+      ? val.submittalStatus
+      : "not_submitted";
+    const submittalDate = (val.submittalDate ?? "").trim().slice(0, 30);
+    materialSupplies[key] = {
+      qty,
+      source,
+      status,
+      submittalStatus,
+      submittalDate,
+    };
   }
 
-  const submittalsStatus = MOCKUP_SUBMITTALS_STATUSES.includes(
-    input.submittalsStatus as MockupSubmittalsStatus
-  )
-    ? input.submittalsStatus
-    : "not_submitted";
+  const seenCustomIds = new Set<string>();
+  const customMaterials: MockupCustomMaterial[] = [];
+  for (const entry of input.customMaterials ?? []) {
+    if (!entry) continue;
+    const id = entry.id.trim().slice(0, 128);
+    const material = entry.material.trim().slice(0, 200);
+    if (!id || !material || seenCustomIds.has(id)) continue;
+    seenCustomIds.add(id);
+    const category = (entry.category.trim() || "Other").slice(0, 80);
+    const finish = entry.finish.trim().slice(0, 120);
+    const unit = entry.unit.trim().slice(0, 40);
+    const qty =
+      typeof entry.qty === "number" &&
+      Number.isFinite(entry.qty) &&
+      entry.qty >= 0
+        ? entry.qty
+        : null;
+    const source = MOCKUP_MATERIAL_SOURCES.includes(
+      entry.source as MockupMaterialSource
+    )
+      ? entry.source
+      : "order";
+    const status = MOCKUP_MATERIAL_STATUSES.includes(
+      entry.status as MockupMaterialStatus
+    )
+      ? entry.status
+      : "pending";
+    const submittalStatus = MOCKUP_SUBMITTALS_STATUSES.includes(
+      entry.submittalStatus as MockupSubmittalsStatus
+    )
+      ? entry.submittalStatus
+      : "not_submitted";
+    const submittalDate = (entry.submittalDate ?? "").trim().slice(0, 30);
+    customMaterials.push({
+      id,
+      category,
+      material,
+      finish,
+      unit,
+      qty,
+      source,
+      status,
+      submittalStatus,
+      submittalDate,
+    });
+    if (customMaterials.length >= 150) break;
+  }
+
+  const summary = summarizeMockupSubmittals(
+    materialIds,
+    materialSupplies,
+    customMaterials
+  );
 
   return {
     ...input,
@@ -139,14 +201,15 @@ function sanitizeInput(input: MockupInput): MockupInput {
     scope: input.scope.trim().slice(0, 2000),
     plannedDate: input.plannedDate.trim().slice(0, 30),
     completedDate: input.completedDate.trim().slice(0, 30),
-    submittalsStatus,
-    submittalsDate: (input.submittalsDate ?? "").trim().slice(0, 30),
+    submittalsStatus: summary.aggregateStatus,
+    submittalsDate: summary.latestDate,
     reviewer: input.reviewer.trim().slice(0, 120),
     comments: input.comments.trim().slice(0, 4000),
     nextAction: input.nextAction.trim().slice(0, 500),
     nextActionDate: input.nextActionDate.trim().slice(0, 30),
     materialIds,
     materialSupplies,
+    customMaterials,
     evidenceLinks: input.evidenceLinks
       .map((e) => ({
         id: e.id.trim().slice(0, 128),
@@ -380,6 +443,7 @@ export function MockupsProvider({ children }: { children: React.ReactNode }) {
           patch.responsibleCompany ?? current.responsibleCompany,
         materialIds: patch.materialIds ?? current.materialIds,
         materialSupplies: patch.materialSupplies ?? current.materialSupplies,
+        customMaterials: patch.customMaterials ?? current.customMaterials,
         scope: patch.scope ?? current.scope,
         plannedDate: patch.plannedDate ?? current.plannedDate,
         completedDate: patch.completedDate ?? current.completedDate,

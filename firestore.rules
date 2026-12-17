@@ -65,7 +65,8 @@ rules_version = '2';
 //   - internalOwner: string (required, 0..120 chars) - Internal owner
 //   - responsibleCompany: string (required, 0..120 chars) - Responsible company
 //   - materialIds: list (required, max 300 string entries, 1..128 chars each) - Linked material IDs
-//   - materialSupplies: map (optional, max 300 entries, materialId 1..128 chars -> { qty: number >= 0 | null, source: 'office' | 'order' | 'vendor', status: 'pending' | 'ordered' | 'ready' })
+//   - materialSupplies: map (optional, max 300 entries, materialId 1..128 chars -> { qty: number >= 0 | null, source: 'office' | 'order' | 'vendor', status: 'pending' | 'ordered' | 'ready', submittalStatus?: 'not_submitted' | 'in_review' | 'approved' | 'rejected', submittalDate?: string 0..30 chars })
+//   - customMaterials: list (optional, max 150 entries) - Manual mockup-only items, each map { id: string 1..128, category: string 1..80, material: string 1..200, finish: string 0..120, unit: string 0..40, qty: number >= 0 | null, source: 'office' | 'order' | 'vendor', status: 'pending' | 'ordered' | 'ready', submittalStatus: 'not_submitted' | 'in_review' | 'approved' | 'rejected', submittalDate: string 0..30 }
 //   - scope: string (required, 0..2000 chars) - Mockup scope
 //   - plannedDate: string (required, 0..30 chars) - Planned date (YYYY-MM-DD or empty)
 //   - completedDate: string (required, 0..30 chars) - Completed date (YYYY-MM-DD or empty)
@@ -228,22 +229,30 @@ service cloud.firestore {
                 data[field][data[field].keys()[0]].size() <= 128)));
     }
 
-    // Validate a single material supply entry map: { qty: number >= 0 | null, source, status }
+    // Validate a single material supply entry map:
+    // { qty: number >= 0 | null, source, status, submittalStatus?, submittalDate? }
     function isValidMaterialSupplyEntry(entry) {
+      let allowedKeys = ['qty', 'source', 'status', 'submittalStatus', 'submittalDate'];
+      let requiredKeys = ['qty', 'source', 'status'];
       let validSources = ['office', 'order', 'vendor'];
       let validMatStatuses = ['pending', 'ordered', 'ready'];
+      let validSubmittalStatuses = ['not_submitted', 'in_review', 'approved', 'rejected'];
       return entry is map &&
-             entry.keys().hasOnly(['qty', 'source', 'status']) &&
-             entry.keys().hasAll(['qty', 'source', 'status']) &&
+             entry.keys().hasOnly(allowedKeys) &&
+             entry.keys().hasAll(requiredKeys) &&
              isNullableNonNegativeNumber(entry.qty) &&
              entry.source is string &&
              entry.source in validSources &&
              entry.status is string &&
-             entry.status in validMatStatuses;
+             entry.status in validMatStatuses &&
+             (!('submittalStatus' in entry) ||
+              (entry.submittalStatus is string &&
+               entry.submittalStatus in validSubmittalStatuses)) &&
+             isOptionalStringLength(entry, 'submittalDate', 0, 30);
     }
 
     // Validate optional materialSupplies map: map with at most maxKeys entries
-    // and valid spot-checked entry (materialId -> { qty, source, status })
+    // and valid spot-checked entry (materialId -> { qty, source, status, submittalStatus?, submittalDate? })
     function isOptionalMaterialSuppliesMap(data, field, maxKeys) {
       return !(field in data) ||
              (data[field] is map &&
@@ -253,6 +262,52 @@ service cloud.firestore {
                 data[field].keys()[0].size() >= 1 &&
                 data[field].keys()[0].size() <= 128 &&
                 isValidMaterialSupplyEntry(data[field][data[field].keys()[0]]))));
+    }
+
+    // Validate a single manual mockup-only custom material entry map
+    function isValidCustomMaterialEntry(entry) {
+      let validKeys = [
+        'id',
+        'category',
+        'material',
+        'finish',
+        'unit',
+        'qty',
+        'source',
+        'status',
+        'submittalStatus',
+        'submittalDate'
+      ];
+      let validSources = ['office', 'order', 'vendor'];
+      let validMatStatuses = ['pending', 'ordered', 'ready'];
+      let validSubmittalStatuses = ['not_submitted', 'in_review', 'approved', 'rejected'];
+      return entry is map &&
+             entry.keys().hasOnly(validKeys) &&
+             entry.keys().hasAll(validKeys) &&
+             validStringLength(entry, 'id', 1, 128) &&
+             validStringLength(entry, 'category', 1, 80) &&
+             validStringLength(entry, 'material', 1, 200) &&
+             validStringLength(entry, 'finish', 0, 120) &&
+             validStringLength(entry, 'unit', 0, 40) &&
+             isNullableNonNegativeNumber(entry.qty) &&
+             entry.source is string &&
+             entry.source in validSources &&
+             entry.status is string &&
+             entry.status in validMatStatuses &&
+             entry.submittalStatus is string &&
+             entry.submittalStatus in validSubmittalStatuses &&
+             validStringLength(entry, 'submittalDate', 0, 30);
+    }
+
+    // Validate optional customMaterials list: list with at most maxSize entries
+    // and valid spot-checked first and last entries when non-empty
+    function isOptionalCustomMaterialsList(data, field, maxSize) {
+      return !(field in data) ||
+             (data[field] is list &&
+              data[field].size() <= maxSize &&
+              (data[field].size() == 0 ||
+               (isValidCustomMaterialEntry(data[field][0]) &&
+                isValidCustomMaterialEntry(data[field][data[field].size() - 1]))));
     }
 
     // Validate evidence links list: list with at most maxSize entries and valid spot-checked
@@ -412,6 +467,7 @@ service cloud.firestore {
         'responsibleCompany',
         'materialIds',
         'materialSupplies',
+        'customMaterials',
         'scope',
         'plannedDate',
         'completedDate',
@@ -468,6 +524,7 @@ service cloud.firestore {
              validStringLength(data, 'responsibleCompany', 0, 120) &&
              isValidIdList(data.materialIds, 300) &&
              isOptionalMaterialSuppliesMap(data, 'materialSupplies', 300) &&
+             isOptionalCustomMaterialsList(data, 'customMaterials', 150) &&
              validStringLength(data, 'scope', 0, 2000) &&
              validStringLength(data, 'plannedDate', 0, 30) &&
              validStringLength(data, 'completedDate', 0, 30) &&

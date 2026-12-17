@@ -30,6 +30,7 @@ import {
 } from "@/lib/types";
 import { useAppStore } from "@/lib/store";
 import { useMockups } from "@/lib/mockups-store";
+import { summarizeMockupSubmittals } from "@/lib/firebase";
 import { useI18n } from "@/lib/i18n";
 import { formatDateShort } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -186,6 +187,11 @@ export function MockupTrackerView({ scopedProjectId }: MockupTrackerViewProps) {
         m.reviewer.toLowerCase().includes(q) ||
         m.scope.toLowerCase().includes(q) ||
         m.nextAction.toLowerCase().includes(q) ||
+        m.customMaterials.some(
+          (cm) =>
+            cm.material.toLowerCase().includes(q) ||
+            cm.category.toLowerCase().includes(q)
+        ) ||
         projName.toLowerCase().includes(q)
       );
     });
@@ -365,6 +371,11 @@ export function MockupTrackerView({ scopedProjectId }: MockupTrackerViewProps) {
 
   const renderMobileCard = (item: MockupItem) => {
     const proj = projectMap.get(item.projectId);
+    const subSummary = summarizeMockupSubmittals(
+      item.materialIds,
+      item.materialSupplies,
+      item.customMaterials
+    );
     return (
       <Card key={item.id}>
         <CardContent className="space-y-3 p-4">
@@ -434,8 +445,23 @@ export function MockupTrackerView({ scopedProjectId }: MockupTrackerViewProps) {
             <MockupReviewBadge result={item.reviewResult} />
             <Badge variant="default" className="tabular-nums">
               <Package className="h-3 w-3 shrink-0" aria-hidden="true" />
-              {item.materialIds.length}
+              {item.materialIds.length + item.customMaterials.length}
             </Badge>
+            {subSummary.total > 0 && (
+              <Badge
+                variant={
+                  subSummary.rejected > 0
+                    ? "danger"
+                    : subSummary.approved === subSummary.total
+                      ? "success"
+                      : "info"
+                }
+                className="tabular-nums"
+              >
+                {subSummary.approved}/{subSummary.total}{" "}
+                {t("mockups.submittalsLabel")}
+              </Badge>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 text-[11px] dark:border-[#1F2937]">
@@ -815,6 +841,13 @@ export function MockupTrackerView({ scopedProjectId }: MockupTrackerViewProps) {
                 <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
                   {filtered.map((item) => {
                     const proj = projectMap.get(item.projectId);
+                    const subSummary = summarizeMockupSubmittals(
+                      item.materialIds,
+                      item.materialSupplies,
+                      item.customMaterials
+                    );
+                    const totalMatCount =
+                      item.materialIds.length + item.customMaterials.length;
                     return (
                       <tr
                         key={item.id}
@@ -897,9 +930,27 @@ export function MockupTrackerView({ scopedProjectId }: MockupTrackerViewProps) {
                         </td>
 
                         <td className="px-3 py-3.5 text-center">
-                          <Badge variant="default" className="tabular-nums">
-                            {item.materialIds.length}
-                          </Badge>
+                          <div className="inline-flex flex-col items-center gap-1">
+                            <Badge variant="default" className="tabular-nums">
+                              {totalMatCount}
+                            </Badge>
+                            {subSummary.total > 0 && (
+                              <Badge
+                                variant={
+                                  subSummary.rejected > 0
+                                    ? "danger"
+                                    : subSummary.approved === subSummary.total
+                                      ? "success"
+                                      : "info"
+                                }
+                                title={t("mockups.submittalsSummaryTitle")}
+                                className="text-[10px] tabular-nums"
+                              >
+                                {subSummary.approved}/{subSummary.total}{" "}
+                                {t("mockups.submittalsShort")}
+                              </Badge>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-3 py-3.5">

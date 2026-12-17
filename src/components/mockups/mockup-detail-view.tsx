@@ -18,7 +18,13 @@ import {
   User,
   UserCheck,
 } from "lucide-react";
-import { MaterialItem, MockupItem, Project } from "@/lib/types";
+import {
+  MaterialItem,
+  MockupItem,
+  MockupSubmittalsStatus,
+  Project,
+} from "@/lib/types";
+import { summarizeMockupSubmittals } from "@/lib/firebase";
 import { useI18n } from "@/lib/i18n";
 import { formatDateShort, formatNumber } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +69,32 @@ export function MockupDetailView({
     }
     return { linked, missing };
   }, [mockup.materialIds, project.materials]);
+
+  const submittalSummary = useMemo(
+    () =>
+      summarizeMockupSubmittals(
+        mockup.materialIds,
+        mockup.materialSupplies,
+        mockup.customMaterials
+      ),
+    [mockup.materialIds, mockup.materialSupplies, mockup.customMaterials]
+  );
+
+  const submittalsBadgeVariant = (status: MockupSubmittalsStatus) => {
+    switch (status) {
+      case "approved":
+        return "success" as const;
+      case "in_review":
+        return "info" as const;
+      case "rejected":
+        return "danger" as const;
+      case "not_submitted":
+        return "warning" as const;
+    }
+  };
+
+  const totalMaterialsCount =
+    resolvedMaterials.linked.length + mockup.customMaterials.length;
 
   const isNextActionOverdue = useMemo(() => {
     if (!mockup.nextActionDate) return false;
@@ -145,6 +177,25 @@ export function MockupDetailView({
                 </p>
                 <MockupReviewBadge result={mockup.reviewResult} />
               </div>
+              {submittalSummary.total > 0 && (
+                <>
+                  <div className="h-7 w-px bg-slate-200 dark:bg-[#1F2937]" />
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+                      {t("mockups.submittalsLabel")}
+                    </p>
+                    <Badge
+                      variant={submittalsBadgeVariant(
+                        submittalSummary.aggregateStatus
+                      )}
+                      className="tabular-nums"
+                    >
+                      {submittalSummary.approved}/{submittalSummary.total}{" "}
+                      {t("mockups.submittalsApprovedShort")}
+                    </Badge>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -234,7 +285,7 @@ export function MockupDetailView({
               <div className="flex items-center gap-2">
                 <CardTitle>{t("mockups.secMaterials")}</CardTitle>
                 <Badge variant="default" className="tabular-nums">
-                  {mockup.materialIds.length}
+                  {totalMaterialsCount}
                 </Badge>
               </div>
               <Link
@@ -275,7 +326,7 @@ export function MockupDetailView({
                 </div>
               )}
 
-              {resolvedMaterials.linked.length === 0 ? (
+              {totalMaterialsCount === 0 ? (
                 <div className="flex items-center gap-2 rounded-lg border border-dashed border-slate-200 px-3 py-5 text-xs text-slate-500 dark:border-[#1F2937] dark:text-[#94A3B8]">
                   <Package className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{t("mockups.noMaterialsLinked")}</span>
@@ -294,19 +345,79 @@ export function MockupDetailView({
                         <th scope="col" className="px-3 py-2">
                           Finish
                         </th>
+                        <th scope="col" className="px-3 py-2 text-right">
+                          {t("mockups.projColMockupQty")}
+                        </th>
                         <th scope="col" className="px-3 py-2">
-                          Unit
+                          {t("mockups.projColMatStatus")}
                         </th>
-                        <th scope="col" className="px-3 py-2 text-right">
-                          MBT Qty
-                        </th>
-                        <th scope="col" className="px-3 py-2 text-right">
-                          Final Qty
+                        <th scope="col" className="px-3 py-2">
+                          {t("mockups.projColSubmittal")}
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
-                      {resolvedMaterials.linked.map((mat) => (
+                      {resolvedMaterials.linked.map((mat) => {
+                        const supply = mockup.materialSupplies[mat.id];
+                        const subStatus =
+                          supply?.submittalStatus ?? "not_submitted";
+                        const subDate = supply?.submittalDate ?? "";
+                        return (
+                          <tr
+                            key={mat.id}
+                            className="bg-white dark:bg-[#111827]"
+                          >
+                            <td className="px-3 py-2">
+                              <Badge variant="default" className="text-[10px]">
+                                {mat.category}
+                              </Badge>
+                            </td>
+                            <td className="px-3 py-2 font-medium text-slate-900 dark:text-[#F8FAFC]">
+                              {mat.material || "—"}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600 dark:text-[#94A3B8]">
+                              {mat.finish || "—"}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-800 dark:text-slate-200">
+                              {supply?.qty !== null && supply?.qty !== undefined
+                                ? `${formatNumber(supply.qty)} ${mat.unit}`
+                                : mat.unit || "—"}
+                            </td>
+                            <td className="px-3 py-2">
+                              <Badge
+                                variant={
+                                  supply?.status === "ready"
+                                    ? "success"
+                                    : supply?.status === "ordered"
+                                      ? "warning"
+                                      : "default"
+                                }
+                                className="text-[10px]"
+                              >
+                                {t(
+                                  `mockups.matStatus.${supply?.status ?? "pending"}`
+                                )}
+                              </Badge>
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex flex-col items-start gap-0.5">
+                                <Badge
+                                  variant={submittalsBadgeVariant(subStatus)}
+                                  className="text-[10px]"
+                                >
+                                  {t(`mockups.submittals.${subStatus}`)}
+                                </Badge>
+                                {subDate && (
+                                  <span className="text-[10px] text-slate-500 tabular-nums dark:text-[#94A3B8]">
+                                    {formatDateShort(subDate)}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {mockup.customMaterials.map((mat) => (
                         <tr
                           key={mat.id}
                           className="bg-white dark:bg-[#111827]"
@@ -317,19 +428,51 @@ export function MockupDetailView({
                             </Badge>
                           </td>
                           <td className="px-3 py-2 font-medium text-slate-900 dark:text-[#F8FAFC]">
-                            {mat.material || "—"}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>{mat.material}</span>
+                              <Badge variant="cobalt" className="text-[10px]">
+                                {t("mockups.manualBadge")}
+                              </Badge>
+                            </div>
                           </td>
                           <td className="px-3 py-2 text-slate-600 dark:text-[#94A3B8]">
                             {mat.finish || "—"}
                           </td>
-                          <td className="px-3 py-2 font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                            {mat.unit || "—"}
+                          <td className="px-3 py-2 text-right tabular-nums text-slate-800 dark:text-slate-200">
+                            {mat.qty !== null
+                              ? `${formatNumber(mat.qty)} ${mat.unit}`
+                              : mat.unit || "—"}
                           </td>
-                          <td className="px-3 py-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
-                            {formatNumber(mat.mbtQty)}
+                          <td className="px-3 py-2">
+                            <Badge
+                              variant={
+                                mat.status === "ready"
+                                  ? "success"
+                                  : mat.status === "ordered"
+                                    ? "warning"
+                                    : "default"
+                              }
+                              className="text-[10px]"
+                            >
+                              {t(`mockups.matStatus.${mat.status}`)}
+                            </Badge>
                           </td>
-                          <td className="px-3 py-2 text-right tabular-nums font-medium text-slate-900 dark:text-[#F8FAFC]">
-                            {formatNumber(mat.finalQty)}
+                          <td className="px-3 py-2">
+                            <div className="flex flex-col items-start gap-0.5">
+                              <Badge
+                                variant={submittalsBadgeVariant(
+                                  mat.submittalStatus
+                                )}
+                                className="text-[10px]"
+                              >
+                                {t(`mockups.submittals.${mat.submittalStatus}`)}
+                              </Badge>
+                              {mat.submittalDate && (
+                                <span className="text-[10px] text-slate-500 tabular-nums dark:text-[#94A3B8]">
+                                  {formatDateShort(mat.submittalDate)}
+                                </span>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}

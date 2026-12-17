@@ -34,9 +34,13 @@ Aplicação web corporativa para controle financeiro de materiais, conferência 
    npm run dev
    ```
 
-## Deploy Firebase
+## Versionamento e Deploy Firebase
+
+A versão exibida na sidebar (`BuildCore vX.Y.Z`) lê diretamente o campo `version` do `package.json`. A cada nova mudança enviada ao GitHub e publicada no Firebase Hosting, atualize a versão antes do build:
 
 ```bash
+npm run version:patch   # correções / ajustes pequenos (1.0.0 -> 1.0.1)
+# ou: npm run version:minor (nova funcionalidade) / npm run version:major
 npm run build
 npx -y firebase-tools@latest deploy --only hosting,firestore
 ```

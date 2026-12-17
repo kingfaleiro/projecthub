@@ -32,6 +32,7 @@ import {
   MOCKUP_STATUSES,
   MOCKUP_SUBMITTALS_STATUSES,
   MaterialItem,
+  MockupCustomMaterial,
   MockupItem,
   MockupMaterialSource,
   MockupMaterialStatus,
@@ -56,6 +57,7 @@ import {
   MissingValue,
 } from "@/components/ui/state-feedback";
 import { MaterialReferencePicker } from "./material-reference-picker";
+import { ManualMaterialDialog } from "./manual-material-dialog";
 import { MockupFormDialog } from "./mockup-form-dialog";
 import {
   MockupReviewBadge,
@@ -64,12 +66,44 @@ import {
 } from "./mockup-badges";
 import { cn } from "@/lib/utils";
 
-type MaterialQuickFilter = "all" | "order" | "office" | "ready";
+type MaterialQuickFilter =
+  | "all"
+  | "order"
+  | "office"
+  | "ready"
+  | "submittal_pending"
+  | "submittal_approved"
+  | "submittal_rejected";
+
+type UnifiedMockupMaterialRow =
+  | {
+      kind: "linked";
+      id: string;
+      category: string;
+      material: string;
+      finish: string;
+      unit: string;
+      projectFinalQty: number | null;
+      supply: MockupMaterialSupply;
+    }
+  | {
+      kind: "custom";
+      id: string;
+      category: string;
+      material: string;
+      finish: string;
+      unit: string;
+      projectFinalQty: null;
+      supply: MockupMaterialSupply;
+      customItem: MockupCustomMaterial;
+    };
 
 const DEFAULT_SUPPLY: MockupMaterialSupply = {
   qty: null,
   source: "order",
   status: "pending",
+  submittalStatus: "not_submitted",
+  submittalDate: "",
 };
 
 const compactSelectClass =
@@ -89,16 +123,16 @@ function diffDaysIso(targetIso: string, todayIso: string): number {
   return Math.round((targetMs - todayMs) / 86_400_000);
 }
 
-function submittalsBadgeVariant(status: MockupSubmittalsStatus) {
+function submittalStatusSelectTone(status: MockupSubmittalsStatus) {
   switch (status) {
     case "approved":
-      return "success" as const;
+      return "border-emerald-300 bg-emerald-50/70 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200";
     case "in_review":
-      return "info" as const;
+      return "border-cyan-300 bg-cyan-50/70 text-cyan-900 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-200";
     case "rejected":
-      return "danger" as const;
+      return "border-rose-300 bg-rose-50/70 text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200";
     case "not_submitted":
-      return "warning" as const;
+      return "border-amber-300/90 bg-amber-50/60 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/10 dark:text-amber-200";
   }
 }
 
@@ -220,6 +254,9 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
   const [editingTarget, setEditingTarget] = useState<MockupItem | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerDraftIds, setPickerDraftIds] = useState<string[]>([]);
+  const [manualDialogOpen, setManualDialogOpen] = useState(false);
+  const [editingCustomMaterial, setEditingCustomMaterial] =
+    useState<MockupCustomMaterial | null>(null);
   const [deletingTarget, setDeletingTarget] = useState<MockupItem | null>(null);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [materialFilter, setMaterialFilter] =
@@ -243,6 +280,7 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
       responsibleCompany: "",
       materialIds: [],
       materialSupplies: {},
+      customMaterials: [],
       scope: "",
       plannedDate: "",
       completedDate: "",
@@ -323,6 +361,69 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
     });
   };
 
+  const openAddManualMaterial = () => {
+    setEditingCustomMaterial(null);
+    setManualDialogOpen(true);
+  };
+
+  const openEditManualMaterial = (item: MockupCustomMaterial) => {
+    setEditingCustomMaterial(item);
+    setManualDialogOpen(true);
+  };
+
+  const handleSaveCustomMaterial = async (item: MockupCustomMaterial) => {
+    if (!activeMockup) return false;
+    const exists = activeMockup.customMaterials.some((m) => m.id === item.id);
+    const nextCustom = exists
+      ? activeMockup.customMaterials.map((m) => (m.id === item.id ? item : m))
+      : [...activeMockup.customMaterials, item];
+    return patchMockup(project.id, activeMockup.id, {
+      customMaterials: nextCustom,
+    });
+  };
+
+  const handleUpdateCustomMaterial = (
+    customId: string,
+    patch: Partial<MockupCustomMaterial>
+  ) => {
+    if (!activeMockup) return;
+    const nextCustom = activeMockup.customMaterials.map((m) =>
+      m.id === customId ? { ...m, ...patch } : m
+    );
+    void patchMockup(project.id, activeMockup.id, {
+      customMaterials: nextCustom,
+    });
+  };
+
+  const handleDeleteCustomMaterial = (customId: string) => {
+    if (!activeMockup) return;
+    const nextCustom = activeMockup.customMaterials.filter(
+      (m) => m.id !== customId
+    );
+    void patchMockup(project.id, activeMockup.id, {
+      customMaterials: nextCustom,
+    });
+  };
+
+  const handleUpdateRowSupply = (
+    row: UnifiedMockupMaterialRow,
+    patch: Partial<MockupMaterialSupply>
+  ) => {
+    if (row.kind === "linked") {
+      handleUpdateSupply(row.id, patch);
+    } else {
+      handleUpdateCustomMaterial(row.id, patch);
+    }
+  };
+
+  const handleRemoveRow = (row: UnifiedMockupMaterialRow) => {
+    if (row.kind === "linked") {
+      handleUnlinkMaterial(row.id);
+    } else {
+      handleDeleteCustomMaterial(row.id);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deletingTarget) return;
     const targetId = deletingTarget.id;
@@ -361,13 +462,48 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
     return { linked, missingIds };
   }, [activeMockup, project.materials]);
 
+  const unifiedMaterials = useMemo<UnifiedMockupMaterialRow[]>(() => {
+    if (!activeMockup) return [];
+    const linkedRows: UnifiedMockupMaterialRow[] = resolvedMaterials.linked.map(
+      ({ item, supply }) => ({
+        kind: "linked",
+        id: item.id,
+        category: item.category,
+        material: item.material,
+        finish: item.finish,
+        unit: item.unit,
+        projectFinalQty: item.finalQty,
+        supply,
+      })
+    );
+    const customRows: UnifiedMockupMaterialRow[] =
+      activeMockup.customMaterials.map((cm) => ({
+        kind: "custom",
+        id: cm.id,
+        category: cm.category,
+        material: cm.material,
+        finish: cm.finish,
+        unit: cm.unit,
+        projectFinalQty: null,
+        supply: {
+          qty: cm.qty,
+          source: cm.source,
+          status: cm.status,
+          submittalStatus: cm.submittalStatus,
+          submittalDate: cm.submittalDate,
+        },
+        customItem: cm,
+      }));
+    return [...linkedRows, ...customRows];
+  }, [activeMockup, resolvedMaterials.linked]);
+
   const supplyStats = useMemo(() => {
     let ready = 0;
     let ordered = 0;
     let pending = 0;
     let inOffice = 0;
     let toOrder = 0;
-    for (const { supply } of resolvedMaterials.linked) {
+    for (const { supply } of unifiedMaterials) {
       if (supply.status === "ready") ready += 1;
       else if (supply.status === "ordered") ordered += 1;
       else pending += 1;
@@ -376,23 +512,49 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
       if (supply.source === "order") toOrder += 1;
     }
     return {
-      total: resolvedMaterials.linked.length,
+      total: unifiedMaterials.length,
       ready,
       ordered,
       pending,
       inOffice,
       toOrder,
     };
-  }, [resolvedMaterials.linked]);
+  }, [unifiedMaterials]);
+
+  const submittalStats = useMemo(() => {
+    let approved = 0;
+    let inReview = 0;
+    let rejected = 0;
+    let notSubmitted = 0;
+    for (const { supply } of unifiedMaterials) {
+      if (supply.submittalStatus === "approved") approved += 1;
+      else if (supply.submittalStatus === "in_review") inReview += 1;
+      else if (supply.submittalStatus === "rejected") rejected += 1;
+      else notSubmitted += 1;
+    }
+    return {
+      total: unifiedMaterials.length,
+      approved,
+      inReview,
+      rejected,
+      notSubmitted,
+      pendingCount: inReview + rejected + notSubmitted,
+    };
+  }, [unifiedMaterials]);
 
   const filteredMaterials = useMemo(() => {
-    if (materialFilter === "all") return resolvedMaterials.linked;
-    return resolvedMaterials.linked.filter(({ supply }) => {
+    if (materialFilter === "all") return unifiedMaterials;
+    return unifiedMaterials.filter(({ supply }) => {
       if (materialFilter === "order") return supply.source === "order";
       if (materialFilter === "office") return supply.source === "office";
-      return supply.status === "ready";
+      if (materialFilter === "ready") return supply.status === "ready";
+      if (materialFilter === "submittal_approved")
+        return supply.submittalStatus === "approved";
+      if (materialFilter === "submittal_rejected")
+        return supply.submittalStatus === "rejected";
+      return supply.submittalStatus !== "approved";
     });
-  }, [resolvedMaterials.linked, materialFilter]);
+  }, [unifiedMaterials, materialFilter]);
 
   const todayIso = getLocalTodayIso();
 
@@ -633,76 +795,128 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
         </div>
       )}
 
-      {/* Submittals Readiness Alert Gate (soft warning — does not lock editing) */}
-      {activeMockup.submittalsStatus !== "approved" && (
+      {/* Per-Material Submittals Readiness Alert Gate (only when materials exist and not all approved) */}
+      {submittalStats.total > 0 && submittalStats.rejected > 0 && (
         <InlineBanner
-          tone={activeMockup.submittalsStatus === "rejected" ? "error" : "warning"}
-          title={
-            activeMockup.submittalsStatus === "rejected"
-              ? t("mockups.submittalsRejectedTitle")
-              : t("mockups.submittalsBlockedTitle")
-          }
-        >
-          {activeMockup.submittalsStatus === "rejected"
-            ? t("mockups.submittalsRejectedDesc")
-            : t("mockups.submittalsBlockedDesc")}
-        </InlineBanner>
-      )}
-
-      {/* Readiness Strip: Submittals, Mockup Date, Status & Review, Materials Readiness */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        {/* 1. Submittals Gate */}
-        <Card
-          className={cn(
-            activeMockup.submittalsStatus === "approved"
-              ? "border-emerald-200/90 bg-emerald-50/25 dark:border-emerald-500/30 dark:bg-emerald-500/10"
-              : activeMockup.submittalsStatus === "rejected"
-                ? "border-rose-200/90 bg-rose-50/25 dark:border-rose-500/30 dark:bg-rose-500/10"
-                : "border-amber-200/90 bg-amber-50/25 dark:border-amber-500/30 dark:bg-amber-500/10"
+          tone="error"
+          title={t("mockups.submittalsRejectedBannerTitle").replace(
+            "{n}",
+            String(submittalStats.rejected)
           )}
         >
-          <CardContent className="space-y-2.5 p-4">
+          {t("mockups.submittalsRejectedDesc")}
+        </InlineBanner>
+      )}
+      {submittalStats.total > 0 &&
+        submittalStats.rejected === 0 &&
+        submittalStats.approved < submittalStats.total && (
+          <InlineBanner
+            tone="warning"
+            title={t("mockups.submittalsPendingBannerTitle")
+              .replace("{approved}", String(submittalStats.approved))
+              .replace("{total}", String(submittalStats.total))}
+          >
+            {t("mockups.submittalsBlockedDesc")}
+          </InlineBanner>
+        )}
+
+      {/* Readiness Strip: Submittals Overview (per material), Mockup Date, Status & Review, Materials Readiness */}
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* 1. Per-Material Submittals Roll-up Summary */}
+        <Card
+          className={cn(
+            submittalStats.total > 0 &&
+              submittalStats.approved === submittalStats.total
+              ? "border-emerald-200/90 bg-emerald-50/25 dark:border-emerald-500/30 dark:bg-emerald-500/10"
+              : submittalStats.rejected > 0
+                ? "border-rose-200/90 bg-rose-50/25 dark:border-rose-500/30 dark:bg-rose-500/10"
+                : ""
+          )}
+        >
+          <CardContent className="flex h-full flex-col justify-between gap-2 p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-[#94A3B8]">
                 <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {t("mockups.submittalsLabel")}
+                {t("mockups.submittalsSummaryTitle")}
               </span>
-              <Badge variant={submittalsBadgeVariant(activeMockup.submittalsStatus)}>
-                {t(`mockups.submittals.${activeMockup.submittalsStatus}`)}
-              </Badge>
+              {submittalStats.total > 0 &&
+                submittalStats.approved === submittalStats.total && (
+                  <CheckCircle2
+                    className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                    aria-label={t("mockups.submittalsReadyHint")}
+                  />
+                )}
+              {submittalStats.rejected > 0 && (
+                <AlertTriangle
+                  className="h-4 w-4 text-rose-600 dark:text-rose-400"
+                  aria-label={t("mockups.submittalsRejectedTitle")}
+                />
+              )}
             </div>
-            <select
-              value={activeMockup.submittalsStatus}
-              onChange={(e) =>
-                void patchMockup(project.id, activeMockup.id, {
-                  submittalsStatus: e.target.value as MockupSubmittalsStatus,
-                })
-              }
-              aria-label={t("mockups.submittalsLabel")}
-              className={compactSelectClass}
-            >
-              {MOCKUP_SUBMITTALS_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {t(`mockups.submittals.${st}`)}
-                </option>
-              ))}
-            </select>
-            <div className="flex items-center gap-2">
-              <span className="shrink-0 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                {t("mockups.submittalsDateLabel")}:
-              </span>
-              <Input
-                type="date"
-                value={activeMockup.submittalsDate}
-                onChange={(e) =>
-                  void patchMockup(project.id, activeMockup.id, {
-                    submittalsDate: e.target.value,
-                  })
-                }
-                aria-label={t("mockups.submittalsDateLabel")}
-                className="h-7 px-2 text-[11px] tabular-nums"
-              />
-            </div>
+            {submittalStats.total === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
+                {t("mockups.submittalsEmptyHint")}
+              </p>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-[#F8FAFC]">
+                    {submittalStats.approved}/{submittalStats.total}
+                  </span>
+                  <span className="text-xs font-medium text-slate-600 dark:text-[#94A3B8]">
+                    {t("mockups.submittalsApprovedOf")}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[10px]">
+                  {submittalStats.approved === submittalStats.total ? (
+                    <Badge variant="success" className="tabular-nums">
+                      {t("mockups.submittalsAllApprovedBadge")}
+                    </Badge>
+                  ) : (
+                    <>
+                      {submittalStats.inReview > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setMaterialFilter("submittal_pending")}
+                          className="cursor-pointer"
+                        >
+                          <Badge variant="info" className="tabular-nums">
+                            {submittalStats.inReview}{" "}
+                            {t("mockups.submittals.in_review")}
+                          </Badge>
+                        </button>
+                      )}
+                      {submittalStats.notSubmitted > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setMaterialFilter("submittal_pending")}
+                          className="cursor-pointer"
+                        >
+                          <Badge variant="warning" className="tabular-nums">
+                            {submittalStats.notSubmitted}{" "}
+                            {t("mockups.submittals.not_submitted")}
+                          </Badge>
+                        </button>
+                      )}
+                      {submittalStats.rejected > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMaterialFilter("submittal_rejected")
+                          }
+                          className="cursor-pointer"
+                        >
+                          <Badge variant="danger" className="tabular-nums">
+                            {submittalStats.rejected}{" "}
+                            {t("mockups.submittals.rejected")}
+                          </Badge>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -806,12 +1020,13 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                 <Package className="h-3.5 w-3.5" aria-hidden="true" />
                 {t("mockups.projReadinessTitle")}
               </span>
-              {activeMockup.submittalsStatus === "approved" && (
-                <CheckCircle2
-                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
-                  aria-label={t("mockups.submittalsReadyHint")}
-                />
-              )}
+              {supplyStats.total > 0 &&
+                supplyStats.ready === supplyStats.total && (
+                  <CheckCircle2
+                    className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
+                    aria-label={t("mockups.projReadinessAllReady")}
+                  />
+                )}
             </div>
             {supplyStats.total === 0 ? (
               <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
@@ -846,15 +1061,21 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
         </Card>
       </div>
 
-      {/* Primary Card: Mockup Materials List (interactive, linked by ID only) */}
+      {/* Primary Card: Mockup Materials & Per-Material Submittals */}
       <Card>
         <CardHeader className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#1F2937]">
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle>{t("mockups.projMaterialsTitle")}</CardTitle>
               <Badge variant="default" className="tabular-nums">
-                {activeMockup.materialIds.length}
+                {unifiedMaterials.length}
               </Badge>
+              {activeMockup.customMaterials.length > 0 && (
+                <Badge variant="cobalt" className="text-[10px] tabular-nums">
+                  {activeMockup.customMaterials.length}{" "}
+                  {t("mockups.manualCountSuffix")}
+                </Badge>
+              )}
             </div>
             <p className="text-xs text-slate-600 dark:text-[#94A3B8]">
               {t("mockups.projMaterialsSubtitle")}
@@ -869,6 +1090,15 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
               <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t("mockups.openMaterialsBtn")}</span>
             </Link>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={openAddManualMaterial}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("mockups.manualAddBtn")}
+            </Button>
             <Button
               type="button"
               variant="primary"
@@ -911,8 +1141,8 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
             </div>
           )}
 
-          {resolvedMaterials.linked.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1">
+          {unifiedMaterials.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   {
@@ -951,25 +1181,80 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                   </button>
                 );
               })}
+
+              <span
+                className="mx-0.5 hidden h-4 w-px bg-slate-200 sm:inline-block dark:bg-slate-700"
+                aria-hidden="true"
+              />
+
+              {[
+                {
+                  key: "submittal_pending" as const,
+                  label: `${t("mockups.projFilterSubPending")} (${submittalStats.pendingCount})`,
+                },
+                {
+                  key: "submittal_approved" as const,
+                  label: `${t("mockups.projFilterSubApproved")} (${submittalStats.approved})`,
+                },
+                ...(submittalStats.rejected > 0
+                  ? [
+                      {
+                        key: "submittal_rejected" as const,
+                        label: `${t("mockups.projFilterSubRejected")} (${submittalStats.rejected})`,
+                      },
+                    ]
+                  : []),
+              ].map((pill) => {
+                const active = materialFilter === pill.key;
+                return (
+                  <button
+                    key={pill.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setMaterialFilter(pill.key)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                      active
+                        ? "bg-[#2563EB] text-white"
+                        : pill.key === "submittal_rejected"
+                          ? "bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                    )}
+                  >
+                    {pill.label}
+                  </button>
+                );
+              })}
             </div>
           )}
 
-          {resolvedMaterials.linked.length === 0 ? (
+          {unifiedMaterials.length === 0 ? (
             <EmptyState
               compact
               icon={<Package className="h-5 w-5" aria-hidden="true" />}
               title={t("mockups.projMaterialsEmptyTitle")}
               description={t("mockups.projMaterialsEmptyDesc")}
               actions={
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={openMaterialPicker}
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t("mockups.projSelectMaterialsBtn")}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={openAddManualMaterial}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("mockups.manualAddBtn")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={openMaterialPicker}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t("mockups.projSelectMaterialsBtn")}
+                  </Button>
+                </>
               }
             />
           ) : filteredMaterials.length === 0 ? (
@@ -980,37 +1265,58 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
             <>
               {/* Mobile stacked cards */}
               <div className="grid grid-cols-1 gap-2.5 md:hidden">
-                {filteredMaterials.map(({ item, supply }) => (
+                {filteredMaterials.map((row) => (
                   <div
-                    key={item.id}
+                    key={`${row.kind}:${row.id}`}
                     className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 dark:border-[#1F2937] dark:bg-[#090D16]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="text-xs font-semibold text-slate-900 dark:text-[#F8FAFC]">
-                            {item.material || "—"}
+                            {row.material || "—"}
                           </span>
                           <Badge variant="default" className="text-[10px]">
-                            {item.category}
+                            {row.category}
                           </Badge>
+                          {row.kind === "custom" && (
+                            <Badge variant="cobalt" className="text-[10px]">
+                              {t("mockups.manualBadge")}
+                            </Badge>
+                          )}
                         </div>
                         <p className="mt-0.5 text-[11px] text-slate-600 dark:text-[#94A3B8]">
-                          {item.finish ? `${item.finish} • ` : ""}
-                          <span className="tabular-nums">
-                            {t("mockups.projProjectQtyRef")}{" "}
-                            {formatNumber(item.finalQty)} {item.unit}
-                          </span>
+                          {row.finish ? `${row.finish} • ` : ""}
+                          {row.kind === "linked" ? (
+                            <span className="tabular-nums">
+                              {t("mockups.projProjectQtyRef")}{" "}
+                              {formatNumber(row.projectFinalQty)} {row.unit}
+                            </span>
+                          ) : (
+                            <span>{t("mockups.manualItemHint")}</span>
+                          )}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleUnlinkMaterial(item.id)}
-                        aria-label={`${t("mockups.projUnlinkAria")}: ${item.material}`}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 cursor-pointer"
-                      >
-                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {row.kind === "custom" && (
+                          <button
+                            type="button"
+                            onClick={() => openEditManualMaterial(row.customItem)}
+                            aria-label={`${t("mockups.manualEditAria")}: ${row.material}`}
+                            className="flex h-7 w-7 items-center justify-center rounded text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] cursor-pointer"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRow(row)}
+                          aria-label={`${row.kind === "custom" ? t("mockups.manualRemoveAria") : t("mockups.projUnlinkAria")}: ${row.material}`}
+                          className="flex h-7 w-7 items-center justify-center rounded text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 cursor-pointer"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1019,12 +1325,12 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                           {t("mockups.projColMockupQty")}
                         </span>
                         <QtyCellInput
-                          value={supply.qty}
-                          unit={item.unit}
+                          value={row.supply.qty}
+                          unit={row.unit}
                           placeholder={t("mockups.projQtyPlaceholder")}
-                          ariaLabel={`${t("mockups.projColMockupQty")}: ${item.material}`}
+                          ariaLabel={`${t("mockups.projColMockupQty")}: ${row.material}`}
                           onCommit={(qty) =>
-                            handleUpdateSupply(item.id, { qty })
+                            handleUpdateRowSupply(row, { qty })
                           }
                         />
                       </div>
@@ -1033,13 +1339,13 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                           {t("mockups.projColSource")}
                         </span>
                         <select
-                          value={supply.source}
+                          value={row.supply.source}
                           onChange={(e) =>
-                            handleUpdateSupply(item.id, {
+                            handleUpdateRowSupply(row, {
                               source: e.target.value as MockupMaterialSource,
                             })
                           }
-                          aria-label={`${t("mockups.projColSource")}: ${item.material}`}
+                          aria-label={`${t("mockups.projColSource")}: ${row.material}`}
                           className={compactSelectClass}
                         >
                           {MOCKUP_MATERIAL_SOURCES.map((src) => (
@@ -1054,16 +1360,16 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                           {t("mockups.projColMatStatus")}
                         </span>
                         <select
-                          value={supply.status}
+                          value={row.supply.status}
                           onChange={(e) =>
-                            handleUpdateSupply(item.id, {
+                            handleUpdateRowSupply(row, {
                               status: e.target.value as MockupMaterialStatus,
                             })
                           }
-                          aria-label={`${t("mockups.projColMatStatus")}: ${item.material}`}
+                          aria-label={`${t("mockups.projColMatStatus")}: ${row.material}`}
                           className={cn(
                             compactSelectClass,
-                            materialStatusSelectTone(supply.status)
+                            materialStatusSelectTone(row.supply.status)
                           )}
                         >
                           {MOCKUP_MATERIAL_STATUSES.map((ms) => (
@@ -1074,13 +1380,59 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                         </select>
                       </div>
                     </div>
+
+                    <div className="grid grid-cols-1 gap-2 border-t border-slate-200/80 pt-2 sm:grid-cols-2 dark:border-[#1F2937]">
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+                          {t("mockups.projColSubmittal")}
+                        </span>
+                        <select
+                          value={row.supply.submittalStatus}
+                          onChange={(e) =>
+                            handleUpdateRowSupply(row, {
+                              submittalStatus: e.target
+                                .value as MockupSubmittalsStatus,
+                            })
+                          }
+                          aria-label={`${t("mockups.projColSubmittal")}: ${row.material}`}
+                          className={cn(
+                            compactSelectClass,
+                            submittalStatusSelectTone(
+                              row.supply.submittalStatus
+                            )
+                          )}
+                        >
+                          {MOCKUP_SUBMITTALS_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {t(`mockups.submittals.${st}`)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
+                          {t("mockups.submittalsDateLabel")}
+                        </span>
+                        <Input
+                          type="date"
+                          value={row.supply.submittalDate}
+                          onChange={(e) =>
+                            handleUpdateRowSupply(row, {
+                              submittalDate: e.target.value,
+                            })
+                          }
+                          aria-label={`${t("mockups.submittalsDateLabel")}: ${row.material}`}
+                          className="h-8 px-2 text-xs tabular-nums"
+                        />
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
 
               {/* Desktop Table */}
               <div className="hidden overflow-x-auto rounded-lg border border-slate-200 md:block dark:border-[#1F2937]">
-                <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[960px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-[#1F2937] dark:bg-[#0D1321] dark:text-[#94A3B8]">
                       <th scope="col" className="px-3.5 py-2.5">
@@ -1098,55 +1450,69 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                       <th scope="col" className="px-3 py-2.5">
                         {t("mockups.projColMatStatus")}
                       </th>
-                      <th scope="col" className="w-10 px-2 py-2.5 text-right">
+                      <th scope="col" className="px-3 py-2.5">
+                        {t("mockups.projColSubmittal")}
+                      </th>
+                      <th scope="col" className="w-16 px-2 py-2.5 text-right">
                         <span className="sr-only">{t("mockups.colActions")}</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-[#1F2937]">
-                    {filteredMaterials.map(({ item, supply }) => (
+                    {filteredMaterials.map((row) => (
                       <tr
-                        key={item.id}
+                        key={`${row.kind}:${row.id}`}
                         className="bg-white transition-colors hover:bg-slate-50/90 dark:bg-[#111827] dark:hover:bg-[#182234]"
                       >
-                        <td className="px-3.5 py-2.5">
-                          <p className="font-medium text-slate-900 dark:text-[#F8FAFC]">
-                            {item.material || "—"}
-                          </p>
+                        <td className="px-3.5 py-2.5 align-top">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-medium text-slate-900 dark:text-[#F8FAFC]">
+                              {row.material || "—"}
+                            </p>
+                            {row.kind === "custom" && (
+                              <Badge variant="cobalt" className="text-[10px]">
+                                {t("mockups.manualBadge")}
+                              </Badge>
+                            )}
+                          </div>
                           <p className="mt-0.5 text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                            {item.finish ? `${item.finish} • ` : ""}
-                            <span className="tabular-nums">
-                              {t("mockups.projProjectQtyRef")}{" "}
-                              {formatNumber(item.finalQty)} {item.unit}
-                            </span>
+                            {row.finish ? `${row.finish} • ` : ""}
+                            {row.kind === "linked" ? (
+                              <span className="tabular-nums">
+                                {t("mockups.projProjectQtyRef")}{" "}
+                                {formatNumber(row.projectFinalQty)} {row.unit}
+                              </span>
+                            ) : (
+                              <span>{t("mockups.manualItemHint")}</span>
+                            )}
                           </p>
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 align-top">
                           <Badge variant="default" className="text-[10px]">
-                            {item.category}
+                            {row.category}
                           </Badge>
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 align-top">
                           <QtyCellInput
-                            value={supply.qty}
-                            unit={item.unit}
+                            value={row.supply.qty}
+                            unit={row.unit}
                             placeholder={t("mockups.projQtyPlaceholder")}
-                            ariaLabel={`${t("mockups.projColMockupQty")}: ${item.material}`}
+                            ariaLabel={`${t("mockups.projColMockupQty")}: ${row.material}`}
                             onCommit={(qty) =>
-                              handleUpdateSupply(item.id, { qty })
+                              handleUpdateRowSupply(row, { qty })
                             }
                           />
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 align-top">
                           <select
-                            value={supply.source}
+                            value={row.supply.source}
                             onChange={(e) =>
-                              handleUpdateSupply(item.id, {
+                              handleUpdateRowSupply(row, {
                                 source: e.target.value as MockupMaterialSource,
                               })
                             }
-                            aria-label={`${t("mockups.projColSource")}: ${item.material}`}
-                            className={cn(compactSelectClass, "w-40")}
+                            aria-label={`${t("mockups.projColSource")}: ${row.material}`}
+                            className={cn(compactSelectClass, "w-36")}
                           >
                             {MOCKUP_MATERIAL_SOURCES.map((src) => (
                               <option key={src} value={src}>
@@ -1155,19 +1521,19 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                             ))}
                           </select>
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 align-top">
                           <select
-                            value={supply.status}
+                            value={row.supply.status}
                             onChange={(e) =>
-                              handleUpdateSupply(item.id, {
+                              handleUpdateRowSupply(row, {
                                 status: e.target.value as MockupMaterialStatus,
                               })
                             }
-                            aria-label={`${t("mockups.projColMatStatus")}: ${item.material}`}
+                            aria-label={`${t("mockups.projColMatStatus")}: ${row.material}`}
                             className={cn(
                               compactSelectClass,
-                              "w-32",
-                              materialStatusSelectTone(supply.status)
+                              "w-28",
+                              materialStatusSelectTone(row.supply.status)
                             )}
                           >
                             {MOCKUP_MATERIAL_STATUSES.map((ms) => (
@@ -1177,16 +1543,76 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
                             ))}
                           </select>
                         </td>
-                        <td className="px-2 py-2.5 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleUnlinkMaterial(item.id)}
-                            title={t("mockups.projUnlinkAria")}
-                            aria-label={`${t("mockups.projUnlinkAria")}: ${item.material}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
+                        <td className="px-3 py-2.5 align-top">
+                          <div className="flex w-40 flex-col gap-1.5">
+                            <select
+                              value={row.supply.submittalStatus}
+                              onChange={(e) =>
+                                handleUpdateRowSupply(row, {
+                                  submittalStatus: e.target
+                                    .value as MockupSubmittalsStatus,
+                                })
+                              }
+                              aria-label={`${t("mockups.projColSubmittal")}: ${row.material}`}
+                              className={cn(
+                                compactSelectClass,
+                                submittalStatusSelectTone(
+                                  row.supply.submittalStatus
+                                )
+                              )}
+                            >
+                              {MOCKUP_SUBMITTALS_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {t(`mockups.submittals.${st}`)}
+                                </option>
+                              ))}
+                            </select>
+                            <Input
+                              type="date"
+                              value={row.supply.submittalDate}
+                              onChange={(e) =>
+                                handleUpdateRowSupply(row, {
+                                  submittalDate: e.target.value,
+                                })
+                              }
+                              title={t("mockups.submittalsDateLabel")}
+                              aria-label={`${t("mockups.submittalsDateLabel")}: ${row.material}`}
+                              className="h-7 px-2 text-[11px] tabular-nums"
+                            />
+                          </div>
+                        </td>
+                        <td className="px-2 py-2.5 text-right align-top">
+                          <div className="inline-flex items-center justify-end gap-0.5">
+                            {row.kind === "custom" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openEditManualMaterial(row.customItem)
+                                }
+                                title={t("mockups.manualEditAria")}
+                                aria-label={`${t("mockups.manualEditAria")}: ${row.material}`}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-[#1F2937] dark:hover:text-[#F8FAFC] cursor-pointer"
+                              >
+                                <Pencil
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRow(row)}
+                              title={
+                                row.kind === "custom"
+                                  ? t("mockups.manualRemoveAria")
+                                  : t("mockups.projUnlinkAria")
+                              }
+                              aria-label={`${row.kind === "custom" ? t("mockups.manualRemoveAria") : t("mockups.projUnlinkAria")}: ${row.material}`}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1414,6 +1840,19 @@ export function ProjectMockupWorkspace({ project }: { project: Project }) {
           </div>
         </div>
       </Dialog>
+
+      {/* Manual Material Dialog */}
+      <ManualMaterialDialog
+        open={manualDialogOpen}
+        onClose={() => {
+          setManualDialogOpen(false);
+          setEditingCustomMaterial(null);
+        }}
+        project={project}
+        initialItem={editingCustomMaterial}
+        isSaving={isSaving}
+        onSave={handleSaveCustomMaterial}
+      />
 
       {sharedModals}
     </div>

@@ -235,6 +235,7 @@ export function MockupFormDialog({
       responsibleCompany,
       materialIds,
       materialSupplies: mockup?.materialSupplies ?? {},
+      customMaterials: mockup?.customMaterials ?? [],
       scope,
       plannedDate,
       completedDate,

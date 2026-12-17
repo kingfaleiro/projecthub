@@ -30,6 +30,7 @@ import { useMockups } from "@/lib/mockups-store";
 import { useI18n } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
 import { BuildCoreLogo } from "@/components/ui/buildcore-logo";
+import { APP_VERSION_LABEL } from "@/lib/app-version";
 import { ThemeSwitcher } from "./theme-switcher";
 import { LanguageToggle } from "./language-toggle";
 import { cn } from "@/lib/utils";
@@ -300,9 +301,18 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
-            className="min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+            title={`BuildCore ${APP_VERSION_LABEL}`}
+            className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
           >
             <BuildCoreLogo compact={isCompact} />
+            {!isCompact && (
+              <span
+                aria-label={`Version ${APP_VERSION_LABEL}`}
+                className="shrink-0 rounded-md border border-slate-200/90 bg-slate-100/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tracking-tight text-slate-600 dark:border-slate-700/80 dark:bg-[#090D16] dark:text-[#94A3B8]"
+              >
+                {APP_VERSION_LABEL}
+              </span>
+            )}
           </Link>
 
           {!isMobile && !isCompact && (
